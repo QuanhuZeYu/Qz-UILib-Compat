@@ -139,6 +139,7 @@ jobs:
             .changelogs
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      # 发布正文使用静态 changelog，按条目记录更新与升级说明；构建证据留在 Actions。
       - name: 创建或更新同一 Release
         shell: bash
         env:
