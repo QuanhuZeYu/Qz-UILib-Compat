@@ -297,7 +297,18 @@ tasks.register('unimixinsPlugin290Scenario', JavaExec) {
 }
 check.dependsOn 'gtnh290ContractScenario', 'unimixinsPlugin290Scenario', 'unimixinsPluginScenario', 'verifyArtifact', 'compatContractScenario', 'angelicaReplayScenario', 'irisProducerBatchScenario', 'nativeSdlTextInputScenario'
 publishing {
-    publications { compat(MavenPublication) { from components.java } }
+    publications {
+        compat(MavenPublication) {
+            from components.java
+            pom.licenses {
+                license {
+                    delegate.name.set('MIT License')
+                    url.set('https://opensource.org/licenses/MIT')
+                    distribution.set('repo')
+                }
+            }
+        }
+    }
     repositories { maven { name = 'release'; url = layout.buildDirectory.dir('release-maven') } }
 }
 // 发布资产直接引用本次任务输出，并按当前版本筛选 Maven 目录。
