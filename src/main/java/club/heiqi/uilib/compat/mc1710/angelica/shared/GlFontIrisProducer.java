@@ -44,7 +44,7 @@ public final class GlFontIrisProducer implements GlVertexProducer {
     public void configure(GlProgramScope scope) {
         GlFontProgramLayout layout = new GlFontProgramLayout(scope.attributes(), scope.programId());
         for (GlProgramAttribute a : scope.attributes())
-            if ("mc_Entity".equals(a.name) || "at_midBlock".equals(a.name))
+            if ("mc_Entity".equals(a.name) || "at_midBlock".equals(a.name) || "iris_Entity".equals(a.name))
                 scope.extended(a.name, a.type);
         scope.configure(vao, vbo, ebo, layout.uv, layout.color, layout.lightmap, layout.normal);
         for (int i = 0; i < gl.glGetInteger(GL_MAX_VERTEX_ATTRIBS); i++) scope.disable(i);
@@ -75,20 +75,21 @@ public final class GlFontIrisProducer implements GlVertexProducer {
         if (batch.quads().size() > capacity)
             throw new IllegalArgumentException("Iris producer容量超限");
         staging.clear();
-        float[] normal = scope.normal(), entity = null, midBlock = null;
+        float[] normal = scope.normal(), entity = null, midBlock = null, entityIds = null;
         float alpha = context.state.color()[3];
         for (GlProgramAttribute a : scope.attributes())
             if ("mc_Entity".equals(a.name)) entity = scope.extended(a.name, a.type);
             else if ("at_midBlock".equals(a.name)) midBlock = scope.extended(a.name, a.type);
+            else if ("iris_Entity".equals(a.name)) entityIds = scope.extended(a.name, a.type);
         for (Draw draw : batch.draws())
             for (int i = draw.firstQuad; i < draw.firstQuad + draw.quadCount; i++) {
                 Quad q = batch.quads().get(i);
                 boolean emoji = draw.state.material == GlQuadRenderer.COLOR_PREMULT;
                 // 使用形状裁剪后逐顶点插值的 UV，保留裁剪几何对应的采样位置。
-                vertex(q, q.x0, q.y0, q.s0, q.t0, emoji, alpha, normal, entity, midBlock, scope);
-                vertex(q, q.x1, q.y1, q.s1, q.t1, emoji, alpha, normal, entity, midBlock, scope);
-                vertex(q, q.x2, q.y2, q.s2, q.t2, emoji, alpha, normal, entity, midBlock, scope);
-                vertex(q, q.x3, q.y3, q.s3, q.t3, emoji, alpha, normal, entity, midBlock, scope);
+                vertex(q, q.x0, q.y0, q.s0, q.t0, emoji, alpha, normal, entity, midBlock, entityIds, scope);
+                vertex(q, q.x1, q.y1, q.s1, q.t1, emoji, alpha, normal, entity, midBlock, entityIds, scope);
+                vertex(q, q.x2, q.y2, q.s2, q.t2, emoji, alpha, normal, entity, midBlock, entityIds, scope);
+                vertex(q, q.x3, q.y3, q.s3, q.t3, emoji, alpha, normal, entity, midBlock, entityIds, scope);
             }
         staging.flip();
         long bytes = staging.remaining();
@@ -124,6 +125,7 @@ public final class GlFontIrisProducer implements GlVertexProducer {
             float[] normal,
             float[] entity,
             float[] midBlock,
+            float[] entityIds,
             GlProgramScope scope) {
         staging.putFloat(x).putFloat(y).putFloat(0).putFloat(1);
         staging.putFloat(emoji ? 1 : (q.color >>> 16 & 255) / 255f)
@@ -141,9 +143,11 @@ public final class GlFontIrisProducer implements GlVertexProducer {
                 .putFloat((q.t0 + q.t1 + q.t2 + q.t3) * 0.25f);
         // quad 的 caller 平面切向为 +X、handedness 为 +1，宿主 normal matrix 将其转换到目标空间。
         staging.putFloat(1).putFloat(0).putFloat(0).putFloat(1);
-        // 已声明的已知扩展字段读取来源 generic4，其余零值仅作 staging padding；未知属性由 layout 拒绝。
+        // mc_Entity/at_midBlock 保留来源 generic4，iris_Entity 使用来源 ID 编码；
+        // 未声明字段的零值仅作 staging padding，未知属性仍由 layout 拒绝。
         for (int i = 0; i < 4; i++) staging.putFloat(entity == null ? 0 : entity[i]);
         for (int i = 0; i < 4; i++) staging.putFloat(midBlock == null ? 0 : midBlock[i]);
+        for (int i = 0; i < 4; i++) staging.putFloat(entityIds == null ? 0 : entityIds[i]);
     }
 
     @Override

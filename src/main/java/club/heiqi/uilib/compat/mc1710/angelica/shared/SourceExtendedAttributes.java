@@ -6,7 +6,7 @@ import java.util.Arrays;
 
 /** 保存 Angelica 非 terrain 字体的 FFP generic 来源值副本，atlas、VAO 与 native buffer 由各自 owner 管理。
  * GbufferPrograms.setBlockEntityDefaults 写入 attr11=(-1,-1,0,1)、attr14=(0,0,0,0)。
- * ImmediateExtendedAttribHandler 生成 12/midUV、13/tangent；entity/item/block ID 归 uniform，mc_Entity 保留来源 current value。
+ * ImmediateExtendedAttribHandler 生成 12/midUV、13/tangent；旧版 ID 归 uniform，2.2.43 的 iris_Entity 由 scope 单独编码，mc_Entity 保留来源 current value。
  * at_midBlock 同样读取来源 current value；terrain 的 uint packed mcEntity 使用独立 ABI。
  * GLSM generic setter 直达 backend，因此 glGetVertexAttribfv 提供实际来源事实。 */
 public final class SourceExtendedAttributes {

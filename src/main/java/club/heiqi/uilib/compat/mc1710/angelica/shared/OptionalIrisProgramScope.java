@@ -195,6 +195,17 @@ public final class OptionalIrisProgramScope implements GlProgramScope {
 
     @Override
     public float[] extended(String name, int type) {
+        if ("iris_Entity".equals(name) && type == GlTokens.GL_FLOAT_VEC4) {
+            // #3：EntityPatcher 按 round(xyz * 65535) 解码，0xffff 代表 -1；
+            // 与 InstancedAttribs.packEntityInfo/normalizedId 保持一致，W 为保留零值。
+            // ID 使用本次来源快照，延期文字不能读取 flush 时其他物体的 ID。
+            return new float[] {
+                    (entityId & 0xffff) / 65535.0f,
+                    (blockEntityId & 0xffff) / 65535.0f,
+                    (itemId & 0xffff) / 65535.0f,
+                    0
+            };
+        }
         return freezeSourceExtendedAttributes().valuesFor(name, type);
     }
 

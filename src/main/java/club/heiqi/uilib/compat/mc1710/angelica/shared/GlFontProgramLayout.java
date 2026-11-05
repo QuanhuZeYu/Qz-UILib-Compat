@@ -11,7 +11,7 @@ import java.util.List;
 
 /** 按当前 pack program 的活动属性建立映射，未知或失配属性明确报错；映射随本次 program 使用。 */
 final class GlFontProgramLayout {
-    static final int FLOATS = 33, STRIDE = FLOATS * 4;
+    static final int FLOATS = 37, STRIDE = FLOATS * 4;
 
     static final class Binding {
         final int location, size, offset;
@@ -70,6 +70,10 @@ final class GlFontProgramLayout {
                     && (a.type == GL_FLOAT_VEC3 || a.type == GL_FLOAT_VEC4)) {
                 offset = 29;
                 size = a.type == GL_FLOAT_VEC3 ? 3 : 4;
+            } else if ("iris_Entity".equals(a.name) && a.type == GL_FLOAT_VEC4) {
+                // #3：Angelica 2.2.43 的逐顶点实体 ID 与 mc_Entity 使用独立语义和字段。
+                offset = 33;
+                size = 4;
             } else
                 throw new UnsupportedOperationException(
                         "Iris program "
