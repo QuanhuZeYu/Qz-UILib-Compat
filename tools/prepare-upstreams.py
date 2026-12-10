@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""仅从同版本公开 Release Maven ZIP 准备本仓依赖，不读取工作站产物。"""
+"""从各自版本的公开 Release Maven ZIP 准备本仓依赖。"""
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -19,22 +20,64 @@ UPSTREAMS = (
 )
 
 
-def version():
-    properties = dict(re.findall(r"^([^#\s=]+)=(.*)$", (ROOT / "gradle.properties").read_text(encoding="utf-8"), re.M))
-    value = properties["uilibVersion"].strip()
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:[.-](?:alpha|beta|rc)[.-]?\d+)?", value):
-        raise ValueError("uilibVersion 不是正式版本：" + value)
-    return value
+def gradle_properties():
+    return dict(re.findall(r"^([^#\s=]+)\s*=\s*(.*)$", (ROOT / "gradle.properties").read_text(encoding="utf-8"), re.M))
 
 
-def unpack(archive, destination, component, selected_version):
+def versions():
+    properties = gradle_properties()
+    fallback = properties.get("uilibDependencyVersion") or properties.get("uilibVersion") or "5.0.0-beta5"
+    selected = {}
+    for component, property_name, environment_name in (
+        ("core", "uilibCoreVersion", "UILIB_CORE_VERSION"),
+        ("platform", "uilibPlatformVersion", "UILIB_PLATFORM_VERSION"),
+        ("minecraft", "uilibHostVersion", "UILIB_HOST_VERSION"),
+    ):
+        value = (os.environ.get(environment_name) or properties.get(property_name) or fallback).strip()
+        if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?", value):
+            raise ValueError(property_name + " 不是精确发布版本：" + value)
+        selected[component] = value
+    return selected
+
+
+def dependency_group(selected_version):
+    return "asia.quanhuzeyu.uilib" if int(selected_version.split(".")[0]) >= 5 else "club.heiqi.uilib"
+
+
+def groups(selected_versions):
+    properties = gradle_properties()
+    fallback = os.environ.get("UILIB_GROUP") or properties.get("uilibGroup")
+    selected = {}
+    for component, property_name, environment_name in (
+        ("core", "uilibCoreGroup", "UILIB_CORE_GROUP"),
+        ("platform", "uilibPlatformGroup", "UILIB_PLATFORM_GROUP"),
+        ("minecraft", "uilibHostGroup", "UILIB_HOST_GROUP"),
+    ):
+        value = (os.environ.get(environment_name) or properties.get(property_name) or fallback or dependency_group(selected_versions[component])).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*", value):
+            raise ValueError(property_name + " 格式无效：" + value)
+        selected[component] = value
+    return selected
+
+
+def upstreams():
+    selected = versions()
+    selected_groups = groups(selected)
+    return [{"component": component, "repo": repo, "tag": selected[component],
+             "group": selected_groups[component],
+             "asset": "qz-uilib-" + component + "-" + selected[component] + "-maven.zip"}
+            for component, repo in UPSTREAMS]
+
+
+def unpack(archive, destination, component, selected_version, selected_group=None):
     # 校验标准 Maven 布局与必需接口，跨上游路径冲突时报告错误。
     required = {
         "core": ("core:development-java8", "core-verification:"),
         "platform": ("gl-renderer:java8", "font-adapter:java8", "lwjgl2-adapter:java8", "lwjgl3-adapter:java8", "platform-verification:"),
         "minecraft": ("minecraft-host:development-java8",),
     }[component]
-    prefix = "asia/quanhuzeyu/uilib/"
+    prefix = (selected_group or dependency_group(selected_version)).replace(".", "/") + "/"
+    group_depth = len(PurePosixPath(prefix).parts)
     with ZipFile(archive) as source:
         for entry in source.infolist():
             name = entry.filename
@@ -43,13 +86,13 @@ def unpack(archive, destination, component, selected_version):
                 raise ValueError("Maven ZIP 含无效路径：" + name)
             if entry.is_dir():
                 continue
-            if not name.startswith(prefix) or len(path.parts) not in (5, 6):
+            if not name.startswith(prefix) or len(path.parts) not in (group_depth + 2, group_depth + 3):
                 raise ValueError("Maven ZIP 不是标准仓库布局：" + name)
             if (destination / name).exists():
                 raise ValueError("Maven ZIP 覆盖其他上游的文件：" + name)
-            if component == "minecraft" and path.parts[3] != "minecraft-host":
+            if component == "minecraft" and path.parts[group_depth] != "minecraft-host":
                 raise ValueError("Minecraft ZIP 夹带其他模块：" + name)
-            if len(path.parts) == 6 and path.parts[4] != selected_version:
+            if len(path.parts) == group_depth + 3 and path.parts[group_depth + 1] != selected_version:
                 raise ValueError("Maven ZIP 含其他版本：" + name)
         names = set(source.namelist())
         for coordinate in required:
@@ -62,7 +105,12 @@ def unpack(archive, destination, component, selected_version):
 
 
 def main():
-    selected_version = version()
+    releases = upstreams()
+    if sys.argv[1:] == ["--describe"]:
+        print(json.dumps(releases, ensure_ascii=False))
+        return
+    if sys.argv[1:]:
+        raise ValueError("用法：prepare-upstreams.py [--describe]")
     directory = ROOT / "build" / "ci"
     downloads = directory / "downloads"
     repository = directory / "maven"
@@ -74,8 +122,11 @@ def main():
     staging.mkdir()
     evidence = []
     try:
-        for component, repo in UPSTREAMS:
-            asset = "qz-uilib-" + component + "-" + selected_version + "-maven.zip"
+        for release in releases:
+            component = release["component"]
+            repo = release["repo"]
+            selected_version = release["tag"]
+            asset = release["asset"]
             url = "https://github.com/" + repo + "/releases/download/" + quote(selected_version) + "/" + asset
             archive = downloads / asset
             print("下载 " + repo + " tag=" + selected_version + " asset=" + asset, flush=True)
@@ -84,8 +135,9 @@ def main():
                     shutil.copyfileobj(response, output)
             except (HTTPError, URLError, TimeoutError) as error:
                 raise RuntimeError("无法获取 " + url + "；请先依序发布 Core → Platform → Minecraft → Compat。" + str(error)) from error
-            unpack(archive, staging, component, selected_version)
+            unpack(archive, staging, component, selected_version, release["group"])
             evidence.append({"repo": repo, "tag": selected_version, "asset": asset, "url": url,
+                             "group": release["group"],
                              "sha256": hashlib.sha256(archive.read_bytes()).hexdigest()})
         if repository.exists():
             shutil.rmtree(repository)

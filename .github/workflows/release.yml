@@ -10,7 +10,42 @@ on:
         description: '发布确认短语：PUBLISH <tag>'
         required: true
         type: string
+      uilibCoreVersion:
+        description: Core Maven 依赖版本
+        required: false
+        type: string
+      uilibPlatformVersion:
+        description: Platform Maven 依赖版本
+        required: false
+        type: string
+      uilibHostVersion:
+        description: Minecraft 开发接口 Maven 依赖版本
+        required: false
+        type: string
+      uilibCoreGroup:
+        description: Core Maven group；留空按 Core 版本推导
+        required: false
+        type: string
+      uilibPlatformGroup:
+        description: Platform Maven group；留空按 Platform 版本推导
+        required: false
+        type: string
+      uilibHostGroup:
+        description: Minecraft 开发接口 Maven group
+        required: false
+        type: string
+      uilibGroup:
+        description: 共同 Maven group fallback
+        required: false
+        type: string
 env:
+  UILIB_CORE_VERSION: ${{ inputs.uilibCoreVersion }}
+  UILIB_PLATFORM_VERSION: ${{ inputs.uilibPlatformVersion }}
+  UILIB_HOST_VERSION: ${{ inputs.uilibHostVersion }}
+  UILIB_CORE_GROUP: ${{ inputs.uilibCoreGroup }}
+  UILIB_PLATFORM_GROUP: ${{ inputs.uilibPlatformGroup }}
+  UILIB_HOST_GROUP: ${{ inputs.uilibHostGroup }}
+  UILIB_GROUP: ${{ inputs.uilibGroup }}
   PYTHONUTF8: '1'
 permissions:
   contents: read
@@ -39,18 +74,14 @@ jobs:
         run: |
           set -euo pipefail
           TAG="$INPUT_TAG"
-          if [[ ! "$TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([.-](alpha|beta|rc)[.-]?[0-9]+)?$ ]]; then
+          if [[ ! "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
             echo "tag 格式无效：$TAG" >&2; exit 1
           fi
           if [[ "$INPUT_CONFIRM" != "PUBLISH $TAG" ]]; then
             echo "确认短语不匹配：需要 PUBLISH $TAG" >&2; exit 1
           fi
           test -f ".changelogs/$TAG.md" || { echo "缺少静态发布说明" >&2; exit 1; }
-          VERSION="${TAG#v}"
-          DECLARED="$(sed -n 's/^compatVersion=//p' gradle.properties | tr -d '\r')"
-          if [[ "$DECLARED" != "$VERSION" ]]; then
-            echo "gradle.properties 版本 $DECLARED 与 tag $TAG 不一致" >&2; exit 1
-          fi
+          VERSION="$TAG"
           if [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$(git rev-parse HEAD)" ]]; then
             echo "tag 未指向本次检出提交" >&2; exit 1
           fi
@@ -79,7 +110,7 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s tools -p 'test_*.py'
           node --test tools/release.test.mjs
-      - name: 下载同版本正式 Release Maven ZIP
+      - name: 下载各自版本的正式 Release Maven ZIP
         shell: bash
         run: |
           set -euo pipefail
@@ -89,9 +120,33 @@ jobs:
         shell: bash
         env:
           UILIB_JDK8: ${{ env.JAVA_HOME_8_X64 }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          ./gradlew build releaseAssets --no-daemon --console=plain 2>&1 | tee build/ci/build.log
+          dependency_args=()
+          if [[ -n "$UILIB_CORE_VERSION" ]]; then
+            dependency_args+=("-PuilibCoreVersion=$UILIB_CORE_VERSION")
+          fi
+          if [[ -n "$UILIB_PLATFORM_VERSION" ]]; then
+            dependency_args+=("-PuilibPlatformVersion=$UILIB_PLATFORM_VERSION")
+          fi
+          if [[ -n "$UILIB_HOST_VERSION" ]]; then
+            dependency_args+=("-PuilibHostVersion=$UILIB_HOST_VERSION")
+          fi
+          if [[ -n "$UILIB_CORE_GROUP" ]]; then
+            dependency_args+=("-PuilibCoreGroup=$UILIB_CORE_GROUP")
+          fi
+          if [[ -n "$UILIB_PLATFORM_GROUP" ]]; then
+            dependency_args+=("-PuilibPlatformGroup=$UILIB_PLATFORM_GROUP")
+          fi
+          if [[ -n "$UILIB_HOST_GROUP" ]]; then
+            dependency_args+=("-PuilibHostGroup=$UILIB_HOST_GROUP")
+          fi
+          if [[ -n "$UILIB_GROUP" ]]; then
+            dependency_args+=("-PuilibGroup=$UILIB_GROUP")
+          fi
+          ./gradlew verifyReleaseVersion versionInfo build releaseAssets "-PreleaseTag=$RELEASE_TAG" "${dependency_args[@]}" \
+            --no-daemon --console=plain 2>&1 | tee build/ci/build.log
       - uses: actions/upload-artifact@v4
         with:
           name: compat-release

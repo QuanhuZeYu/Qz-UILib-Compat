@@ -7,8 +7,36 @@ on:
     paths-ignore: ['**/*.md']
   workflow_dispatch:
     inputs:
+      uilibCoreVersion:
+        description: Core Maven 依赖版本
+        required: false
+        type: string
+      uilibPlatformVersion:
+        description: Platform Maven 依赖版本
+        required: false
+        type: string
+      uilibHostVersion:
+        description: Minecraft 开发接口 Maven 依赖版本
+        required: false
+        type: string
+      uilibCoreGroup:
+        description: Core Maven group；留空按 Core 版本推导
+        required: false
+        type: string
+      uilibPlatformGroup:
+        description: Platform Maven group；留空按 Platform 版本推导
+        required: false
+        type: string
+      uilibHostGroup:
+        description: Minecraft 开发接口 Maven group
+        required: false
+        type: string
+      uilibGroup:
+        description: 共同 Maven group fallback
+        required: false
+        type: string
       uilibRepository:
-        description: 可选显式 Maven URL；留空则检查并下载同版本上游 Release
+        description: 可选显式 Maven URL；留空则检查并下载各自版本上游 Release
         required: false
         type: string
 concurrency:
@@ -24,9 +52,17 @@ jobs:
     timeout-minutes: 60
     env:
       EXPLICIT_MAVEN_REPOSITORY: ${{ inputs.uilibRepository }}
+      UILIB_CORE_VERSION: ${{ inputs.uilibCoreVersion }}
+      UILIB_PLATFORM_VERSION: ${{ inputs.uilibPlatformVersion }}
+      UILIB_HOST_VERSION: ${{ inputs.uilibHostVersion }}
+      UILIB_CORE_GROUP: ${{ inputs.uilibCoreGroup }}
+      UILIB_PLATFORM_GROUP: ${{ inputs.uilibPlatformGroup }}
+      UILIB_HOST_GROUP: ${{ inputs.uilibHostGroup }}
+      UILIB_GROUP: ${{ inputs.uilibGroup }}
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -42,18 +78,8 @@ jobs:
         run: |
           set -euo pipefail
           node <<'NODE'
-          const fs = require('node:fs');
-          const properties = fs.readFileSync('gradle.properties', 'utf8');
-          const values = [...properties.matchAll(/^uilibVersion[ \t]*=[ \t]*(.*)$/gm)];
-          if (values.length !== 1) throw new Error('uilibVersion 必须唯一声明');
-          const version = values[0][1].trim();
-          if (!/^\d+\.\d+\.\d+(?:[.-](?:alpha|beta|rc)[.-]?\d+)?$/.test(version))
-            throw new Error('uilibVersion 必须是精确正式版本');
-          process.env.UPSTREAM_RELEASES = JSON.stringify([
-            { repo: 'QuanhuZeYu/Qz-UILib-Core', tag: version, asset: 'qz-uilib-core-' + version + '-maven.zip' },
-            { repo: 'QuanhuZeYu/Qz-UILib-Platform', tag: version, asset: 'qz-uilib-platform-' + version + '-maven.zip' },
-            { repo: 'QuanhuZeYu/Qz-UILib', tag: version, asset: 'qz-uilib-minecraft-' + version + '-maven.zip' }
-          ]);
+          const { execFileSync } = require('node:child_process');
+          process.env.UPSTREAM_RELEASES = execFileSync('python', ['tools/prepare-upstreams.py', '--describe'], { encoding: 'utf8' });
           require('./.github/scripts/upstream-ready.cjs');
           NODE
       - uses: actions/setup-java@v4
@@ -78,7 +104,7 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s tools -p 'test_*.py'
           node --test tools/release.test.mjs
-      - name: 下载同版本正式 Release Maven ZIP
+      - name: 下载各自版本的正式 Release Maven ZIP
         if: steps.upstreams.outputs.ready == 'true' && env.EXPLICIT_MAVEN_REPOSITORY == ''
         shell: bash
         run: |
@@ -93,11 +119,33 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/ci
+          dependency_args=()
+          if [[ -n "$UILIB_CORE_VERSION" ]]; then
+            dependency_args+=("-PuilibCoreVersion=$UILIB_CORE_VERSION")
+          fi
+          if [[ -n "$UILIB_PLATFORM_VERSION" ]]; then
+            dependency_args+=("-PuilibPlatformVersion=$UILIB_PLATFORM_VERSION")
+          fi
+          if [[ -n "$UILIB_HOST_VERSION" ]]; then
+            dependency_args+=("-PuilibHostVersion=$UILIB_HOST_VERSION")
+          fi
+          if [[ -n "$UILIB_CORE_GROUP" ]]; then
+            dependency_args+=("-PuilibCoreGroup=$UILIB_CORE_GROUP")
+          fi
+          if [[ -n "$UILIB_PLATFORM_GROUP" ]]; then
+            dependency_args+=("-PuilibPlatformGroup=$UILIB_PLATFORM_GROUP")
+          fi
+          if [[ -n "$UILIB_HOST_GROUP" ]]; then
+            dependency_args+=("-PuilibHostGroup=$UILIB_HOST_GROUP")
+          fi
+          if [[ -n "$UILIB_GROUP" ]]; then
+            dependency_args+=("-PuilibGroup=$UILIB_GROUP")
+          fi
           repository_args=()
           if [[ -n "$EXPLICIT_MAVEN_REPOSITORY" ]]; then
             repository_args+=("-PuilibRepository=$EXPLICIT_MAVEN_REPOSITORY")
           fi
-          ./gradlew build releaseAssets "${repository_args[@]}" --no-daemon --console=plain 2>&1 | tee build/ci/build.log
+          ./gradlew versionInfo build releaseAssets "${dependency_args[@]}" "${repository_args[@]}" --no-daemon --console=plain 2>&1 | tee build/ci/build.log
       - uses: actions/upload-artifact@v4
         if: steps.upstreams.outputs.ready == 'true'
         with:

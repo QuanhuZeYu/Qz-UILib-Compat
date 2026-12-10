@@ -4,16 +4,29 @@ import groovy.json.JsonOutput
 
 buildscript { repositories { mavenCentral() }; dependencies { classpath 'org.ow2.asm:asm:9.9' } }
 plugins { id 'java'; id 'maven-publish' }
-group = 'asia.quanhuzeyu.uilib'
-version = providers.gradleProperty('compatVersion').getOrElse('1.0.0-local.20261021.1')
-if (!(version.toString() ==~ /[A-Za-z0-9][A-Za-z0-9._+-]*/)) throw new GradleException('compatVersion必须是安全文件名与Java版本文本')
-// Maven URL 与版本可显式指定；独立构建默认消费本仓下载的 Release Maven ZIP。
-def uilibVersion = findProperty('uilibVersion')?.toString() ?: '5.0.0-local.selection-20261021.1'
-def hostVersion = findProperty('uilibHostVersion')?.toString() ?: uilibVersion
+apply from: 'gradle/git-version.gradle'
+group = findProperty('uilibGroup') ?: (version.toString().tokenize('.')[0].toInteger() >= 5 ? 'asia.quanhuzeyu.uilib' : 'club.heiqi.uilib')
+// 上游 Maven URL 与依赖版本可显式指定；独立构建默认消费本仓下载的 Release Maven ZIP。
+def dependencyVersion = findProperty('uilibDependencyVersion')?.toString() ?: findProperty('uilibVersion')?.toString() ?: '5.0.0-beta5'
+def coreVersion = findProperty('uilibCoreVersion')?.toString() ?: dependencyVersion
+def platformVersion = findProperty('uilibPlatformVersion')?.toString() ?: dependencyVersion
+def hostVersion = findProperty('uilibHostVersion')?.toString() ?: dependencyVersion
+def dependencyGroup = { String version -> version.tokenize('.')[0].toInteger() >= 5 ? 'asia.quanhuzeyu.uilib' : 'club.heiqi.uilib' }
+def commonGroup = findProperty('uilibGroup')?.toString()
+def coreGroup = findProperty('uilibCoreGroup')?.toString() ?: commonGroup ?: dependencyGroup(coreVersion)
+def platformGroup = findProperty('uilibPlatformGroup')?.toString() ?: commonGroup ?: dependencyGroup(platformVersion)
+def hostGroup = findProperty('uilibHostGroup')?.toString() ?: commonGroup ?: dependencyGroup(hostVersion)
 def uilibRepository = findProperty('uilibRepository')?.toString() ?: layout.buildDirectory.dir('ci/maven').get().asFile.toURI().toString()
 repositories {
     mavenCentral { content { includeGroup 'org.lwjgl'; includeGroup 'org.lwjgl.lwjgl'; includeGroup 'org.joml'; includeGroup 'com.ibm.icu'; includeGroup 'org.ow2.asm' } }
-    maven { url = uri(uilibRepository) }
+    maven {
+        url = uri(uilibRepository)
+        content {
+            includeGroup coreGroup
+            includeGroup platformGroup
+            includeGroup hostGroup
+        }
+    }
     maven { url = 'https://nexus.gtnewhorizons.com/repository/public/' }
     maven { url = 'https://maven.minecraftforge.net'; metadataSources { mavenPom(); artifact() } }
     maven { url = 'https://repo.spongepowered.org/maven' }
@@ -23,10 +36,10 @@ repositories {
 configurations { hostInterface; coreInterface; platformInterface; lwjgl3Binding; rfbApi; nativeInputHost; angelica2210Abi; angelica2228Abi; angelica2243Abi; ae21050Abi; ae21080Abi; ae21095Abi; unimixinsAbi }
 configurations.configureEach { transitive = false }
 dependencies {
-    hostInterface "asia.quanhuzeyu.uilib:minecraft-host:$hostVersion:development-java8"
-    coreInterface "asia.quanhuzeyu.uilib:core:$uilibVersion:development-java8"
-    ['gl-renderer','font-adapter','lwjgl2-adapter','lwjgl3-adapter'].each { platformInterface "asia.quanhuzeyu.uilib:$it:$uilibVersion:java8" }
-    lwjgl3Binding "asia.quanhuzeyu.uilib:lwjgl3-adapter:$uilibVersion:java8"
+    hostInterface "$hostGroup:minecraft-host:$hostVersion:development-java8"
+    coreInterface "$coreGroup:core:$coreVersion:development-java8"
+    ['gl-renderer','font-adapter','lwjgl2-adapter','lwjgl3-adapter'].each { platformInterface "$platformGroup:$it:$platformVersion:java8" }
+    lwjgl3Binding "$platformGroup:lwjgl3-adapter:$platformVersion:java8"
     compileOnly 'net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10:universal'
     compileOnly 'org.spongepowered:mixin:0.8.5'
     compileOnly 'io.github.llamalad7:mixinextras-common:0.5.0'
@@ -57,8 +70,8 @@ dependencies {
     testImplementation 'org.lwjgl:lwjgl-opengl:3.4.3'
     testImplementation 'org.lwjgl:lwjgl-glfw:3.4.3'
     testImplementation 'org.lwjgl:lwjgl-sdl:3.4.3'
-    testImplementation "asia.quanhuzeyu.uilib:core-verification:$uilibVersion"
-    testImplementation "asia.quanhuzeyu.uilib:platform-verification:$uilibVersion"
+    testImplementation "$coreGroup:core-verification:$coreVersion"
+    testImplementation "$platformGroup:platform-verification:$platformVersion"
 }
 sourceSets.main.compileClasspath += configurations.hostInterface + configurations.coreInterface + configurations.platformInterface + configurations.rfbApi
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
@@ -66,7 +79,7 @@ sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
 java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }
 def generatedVersion = layout.buildDirectory.dir('generated/version')
 tasks.register('generateCompatVersion') {
-    inputs.property 'compatVersion', project.version.toString()
+    inputs.property 'gitBuildVersion', project.version.toString()
     outputs.dir generatedVersion
     doLast {
         def target = new File(generatedVersion.get().asFile, 'club/heiqi/uilib/compat/CompatVersion.java')
