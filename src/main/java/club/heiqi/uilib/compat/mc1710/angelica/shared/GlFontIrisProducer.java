@@ -85,11 +85,11 @@ public final class GlFontIrisProducer implements GlVertexProducer {
             for (int i = draw.firstQuad; i < draw.firstQuad + draw.quadCount; i++) {
                 Quad q = batch.quads().get(i);
                 boolean emoji = draw.state.material == GlQuadRenderer.COLOR_PREMULT;
-                // 使用形状裁剪后逐顶点插值的 UV，保留裁剪几何对应的采样位置。
-                vertex(q, q.x0, q.y0, q.s0, q.t0, emoji, alpha, normal, entity, midBlock, entityIds, scope);
-                vertex(q, q.x1, q.y1, q.s1, q.t1, emoji, alpha, normal, entity, midBlock, entityIds, scope);
-                vertex(q, q.x2, q.y2, q.s2, q.t2, emoji, alpha, normal, entity, midBlock, entityIds, scope);
-                vertex(q, q.x3, q.y3, q.s3, q.t3, emoji, alpha, normal, entity, midBlock, entityIds, scope);
+                // 颜色与 UV 共用裁剪后的逐顶点属性，不再把整片颜色复写到各点。
+                vertex(q, 0, q.x0, q.y0, q.s0, q.t0, emoji, alpha, normal, entity, midBlock, entityIds, scope);
+                vertex(q, 1, q.x1, q.y1, q.s1, q.t1, emoji, alpha, normal, entity, midBlock, entityIds, scope);
+                vertex(q, 2, q.x2, q.y2, q.s2, q.t2, emoji, alpha, normal, entity, midBlock, entityIds, scope);
+                vertex(q, 3, q.x3, q.y3, q.s3, q.t3, emoji, alpha, normal, entity, midBlock, entityIds, scope);
             }
         staging.flip();
         long bytes = staging.remaining();
@@ -116,6 +116,7 @@ public final class GlFontIrisProducer implements GlVertexProducer {
 
     private void vertex(
             Quad q,
+            int vertex,
             float x,
             float y,
             float u,
@@ -128,10 +129,10 @@ public final class GlFontIrisProducer implements GlVertexProducer {
             float[] entityIds,
             GlProgramScope scope) {
         staging.putFloat(x).putFloat(y).putFloat(0).putFloat(1);
-        staging.putFloat(emoji ? 1 : (q.color >>> 16 & 255) / 255f)
-                .putFloat(emoji ? 1 : (q.color >>> 8 & 255) / 255f)
-                .putFloat(emoji ? 1 : (q.color & 255) / 255f)
-                .putFloat((q.color >>> 24) / 255f * alpha);
+        staging.putFloat(emoji ? 1 : q.colorChannel(vertex, 0))
+                .putFloat(emoji ? 1 : q.colorChannel(vertex, 1))
+                .putFloat(emoji ? 1 : q.colorChannel(vertex, 2))
+                .putFloat(q.colorChannel(vertex, 3) * alpha);
         staging.putFloat(u).putFloat(v).putFloat(0).putFloat(1);
         // UV1 保留原始 packed brightness，由 shader 通过已捕获的 unit1 matrix 转换一次。
         staging.putFloat(scope.packedLight() & 65535)
