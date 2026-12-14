@@ -1,0 +1,181 @@
+import groovy.json.JsonOutput
+
+def verification = project.ext.compatVerification
+configurations.create('nativeInputHost')
+dependencies {
+    nativeInputHost 'com.github.GTNewHorizons:lwjgl3ify:3.0.31:dev'
+    testImplementation 'org.ow2.asm:asm-commons:9.9'
+    testCompileOnly 'org.lwjgl.lwjgl:lwjgl:2.9.3'
+    testImplementation 'org.joml:joml:1.10.9'
+    testRuntimeOnly 'com.ibm.icu:icu4j:76.1'
+    testRuntimeOnly 'org.yaml:snakeyaml:2.4'
+    testRuntimeOnly 'org.apache.logging.log4j:log4j-api:2.17.2'
+    testRuntimeOnly 'org.apache.logging.log4j:log4j-core:2.17.2'
+    testRuntimeOnly 'com.google.guava:guava:17.0'
+    testRuntimeOnly 'org.apache.commons:commons-lang3:3.3.2'
+    ['lwjgl-freetype','lwjgl-harfbuzz'].each { testImplementation "org.lwjgl:$it:3.4.3" }
+    ['lwjgl','lwjgl-freetype','lwjgl-opengl','lwjgl-glfw','lwjgl-sdl'].each { testRuntimeOnly "org.lwjgl:$it:3.4.3:natives-windows" }
+    testImplementation 'org.lwjgl:lwjgl:3.4.3'
+    testImplementation 'org.lwjgl:lwjgl-opengl:3.4.3'
+    testImplementation 'org.lwjgl:lwjgl-glfw:3.4.3'
+    testImplementation 'org.lwjgl:lwjgl-sdl:3.4.3'
+    testImplementation verification.core
+    testImplementation verification.platform
+}
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
+tasks.withType(Test).configureEach {
+    failOnNoDiscoveredTests = false
+}
+
+// 每组按 Angelica、AE2 排列；证据和场景实参沿用相同顺序。
+def abiInputs = [:]
+def registerPack = { String instance, String angelicaName, String angelicaVersion, String aeName, String aeVersion ->
+    def mods = instance + "/.minecraft/mods/"
+    abiInputs[angelicaName] = [
+        coordinate: "com.github.GTNewHorizons:Angelica:${angelicaVersion}",
+        path: mods + "angelica-${angelicaVersion}.jar"
+    ]
+    abiInputs[aeName] = [
+        coordinate: "com.github.GTNewHorizons:Applied-Energistics-2-Unofficial:${aeVersion}",
+        path: mods + "appliedenergistics2-${aeVersion}.jar"
+    ]
+    [angelica: angelicaName, ae: aeName]
+}
+def rcInstance = 'GT_New_Horizons_2.9.0-RC-2_Java_17-26'
+def beta = registerPack('GT_New_Horizons_2.9.0-beta-3_Java_17-26',
+    'angelica2210Abi', '2.2.10', 'ae21050Abi', 'rv3-beta-1050-GTNH')
+def rc = registerPack(rcInstance,
+    'angelica2228Abi', '2.2.28', 'ae21080Abi', 'rv3-beta-1080-GTNH')
+def release = registerPack('GT_New_Horizons_2.9.0_Java_17-26',
+    'angelica2243Abi', '2.2.43', 'ae21095Abi', 'rv3-beta-1095-GTNH')
+def unimixinsVersion = '0.3.1'
+abiInputs.unimixinsAbi = [
+    coordinate: "io.github.legacymoddingmc:unimixins:${unimixinsVersion}",
+    path: "${rcInstance}/.minecraft/mods/+unimixins-all-1.7.10-${unimixinsVersion}.jar"
+]
+abiInputs.each { name, input ->
+    configurations.create(name)
+    dependencies.add(name, input.coordinate + '@jar')
+}
+
+// 单项覆盖优先，其次选整组实例，未指定时解析 Maven 发行 Jar。
+def prism = providers.gradleProperty('compatPrismRoot')
+def actualJar = { String name ->
+    def explicit = providers.gradleProperty(name + 'Jar')
+    File artifact
+    if (explicit.isPresent()) {
+        artifact = file(explicit.get())
+    } else if (prism.isPresent()) {
+        artifact = file(prism.get() + '/instances/' + abiInputs[name].path)
+    } else {
+        artifact = configurations.getByName(name).singleFile
+    }
+    if (!artifact.isFile()) {
+        throw new GradleException('真实 ABI 输入不存在：' + artifact)
+    }
+    artifact
+}
+tasks.register('abiInputEvidence') {
+    inputs.files providers.provider { abiInputs.keySet().collect { actualJar(it) } }
+    outputs.file layout.buildDirectory.file('reports/abi-inputs.json')
+    doLast {
+        def entries = abiInputs.keySet().collect { name ->
+            def artifact = actualJar(name)
+            [coordinate: abiInputs[name].coordinate, source: artifact.absolutePath, sha256: verification.sha(artifact)]
+        }
+        def output = layout.buildDirectory.file('reports/abi-inputs.json').get().asFile
+        output.parentFile.mkdirs()
+        output.text = JsonOutput.prettyPrint(JsonOutput.toJson(entries)) + '\n'
+    }
+}
+
+def scenario = { String name, String entry ->
+    tasks.register(name, JavaExec) {
+        dependsOn testClasses
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = entry
+    }
+}
+def compat = 'club.heiqi.uilib.compat.mc1710.'
+def shared = compat + 'angelica.shared.'
+def integration = 'club.heiqi.uilib.ui.scene.integration.'
+
+// 合同均以 beta 为基线，分别对照 RC 和正式版。
+def contract = { String name, String entry, List inputsInOrder ->
+    scenario(name, compat + entry).configure {
+        dependsOn 'abiInputEvidence'
+        doFirst {
+            setArgs(inputsInOrder.collect { actualJar(it).absolutePath })
+        }
+    }
+}
+def registerContracts = { pack, String contractName, String pluginName ->
+    contract(contractName, 'CompatContractScenario', [beta.angelica, beta.ae, pack.angelica, pack.ae])
+    contract(pluginName, 'UniMixinsPluginScenario', ['unimixinsAbi', beta.angelica, pack.angelica])
+}
+registerContracts(rc, 'compatContractScenario', 'unimixinsPluginScenario')
+registerContracts(release, 'gtnh290ContractScenario', 'unimixinsPlugin290Scenario')
+
+scenario('gtnhCharacterMappingScenario', compat + 'gtnh.GtnhCharacterMappingScenario').configure {
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
+    jvmArgs '-Dfile.encoding=UTF-8'
+    maxHeapSize = '1024m'
+    // Java8 Windows 对中文绝对 classpath 的解析有限，沿宿主启动边界将同盘路径转为相对路径。
+    doFirst {
+        if (System.getProperty('os.name').toLowerCase().contains('win')) {
+            def location = workingDir.toPath()
+            def relative = classpath.files.collect { artifact ->
+                def absolute = artifact.toPath().toAbsolutePath()
+                location.root == absolute.root ? location.relativize(absolute).toString() : absolute.toString()
+            }.join(File.pathSeparator)
+            classpath = files()
+            jvmArgs '-cp', relative
+        }
+    }
+}
+
+scenario('externalReplayScenario', shared + 'ExternalReplayScenario')
+scenario('angelicaReplayScenario', shared + 'AngelicaReplayScenario')
+scenario('irisProducerBatchScenario', shared + 'IrisProducerGlScenario').configure {
+    args 'pure-batch'
+}
+
+def angelicaInputs = [beta.angelica, rc.angelica, release.angelica]
+scenario('irisPassTargetScenario', shared + 'IrisPassTargetGlScenario').configure {
+    doFirst {
+        setArgs(angelicaInputs.collect { actualJar(it).absolutePath })
+    }
+}
+if (prism.isPresent() || angelicaInputs.any { providers.gradleProperty(it + 'Jar').isPresent() }) {
+    check.dependsOn 'irisPassTargetScenario'
+}
+
+def sdlScenario = { String name, String mode ->
+    def task = scenario(name, integration + 'RfbNativeInputScenario')
+    task.configure {
+        classpath = configurations.rfbApi + configurations.nativeInputHost + sourceSets.test.runtimeClasspath
+        jvmArgs '-Djava.system.class.loader=com.gtnewhorizons.retrofuturabootstrap.RfbSystemClassLoader'
+        args mode
+    }
+    return task
+}
+sdlScenario('nativeSdlTextInputScenario', 'native-only').configure {
+    maxHeapSize = '1024m'
+}
+sdlScenario('sdlTextInputScenario', 'window')
+
+['vanillaFontGlScenario':'VanillaFontGlScenario', 'glyphPipelineScenario':'GlyphPipelineScenario'].each { name, type ->
+    scenario(name, integration + type).configure {
+        maxHeapSize = '1024m'
+    }
+}
+tasks.register('deviceCheck') {
+    dependsOn 'vanillaFontGlScenario', 'glyphPipelineScenario', 'sdlTextInputScenario'
+}
+
+check {
+    dependsOn 'gtnhCharacterMappingScenario', 'externalReplayScenario', 'angelicaReplayScenario'
+    dependsOn 'gtnh290ContractScenario', 'unimixinsPlugin290Scenario', 'unimixinsPluginScenario', 'compatContractScenario'
+    dependsOn 'verifyArtifact', 'irisProducerBatchScenario', 'nativeSdlTextInputScenario'
+}
