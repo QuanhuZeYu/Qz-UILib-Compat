@@ -1,18 +1,21 @@
 package club.heiqi.uilib.ui.scene.integration;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.sdl.SDL_Event;
 import org.lwjgl.system.MemoryUtil;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodNode;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLInit.*;
 import static org.lwjgl.sdl.SDLKeyboard.*;
@@ -20,6 +23,7 @@ import static org.lwjgl.sdl.SDLScancode.*;
 import static org.lwjgl.sdl.SDLVideo.*;
 import club.heiqi.uilib.testing.TestApplication;
 import club.heiqi.uilib.compat.mc1710.lwjgl3ify.sdl.Lwjgl3ifyTextInput;
+import club.heiqi.uilib.compat.mc1710.lwjgl3ify.sdl.SceneNativeInputSupport;
 import club.heiqi.uilib.ui.host.minecraft.SceneNativeTextInput.NativeEvent;
 import club.heiqi.uilib.ui.reactive.ReactiveDomain;
 import club.heiqi.uilib.ui.scene.control.SceneTextField;
@@ -66,7 +70,7 @@ public final class SdlTextInputScenario extends TestApplication {
     }
 
     @Override protected void runTests() throws Exception {
-        scenario("缓存消费方法与槽精确匹配，缺失描述符可诊断", this::consumerSupport);
+        scenario("真实宿主接受正常绑定，拒绝同名错签名方法与非静态消费槽", this::consumerSupport);
         scenario("同消费序保留键鼠文本焦点且复制原生载荷", this::orderedFacts);
         scenario("真实来源组字与普通提交保持原子撤销", this::formalScene);
         scenario("旧来源跨焦点、同批指针与重置基线不转投", this::sourceIsolation);
@@ -76,36 +80,51 @@ public final class SdlTextInputScenario extends TestApplication {
     }
 
     private void consumerSupport() throws Exception {
-        require(Lwjgl3ifyTextInput.supported(), "缓存3.0.31消费能力未识别");
-        Class<?> support = Class.forName("club.heiqi.uilib.compat.mc1710.lwjgl3ify.sdl.SceneNativeInputSupport");
-        Method inspect = support.getDeclaredMethod("consumerFailure", ClassLoader.class);
-        inspect.setAccessible(true);
-        String path = "org/lwjglx/opengl/Display.class";
-        byte[] actual;
+        require(Lwjgl3ifyTextInput.supported(), "真实 lwjgl3ify 宿主未通过 SDL 消费能力检测");
+        ClassNode display = consumerClass("org/lwjglx/opengl/Display.class");
+        MethodNode handler = display.methods.stream()
+                .filter(method -> method.name.equals("lwjgl3ify$handleSdlEvent") && method.desc.equals("()Z"))
+                .findFirst().orElseThrow(() -> new AssertionError("宿主缺少 SDL 消费方法 ()Z"));
+        String signature = handler.name + handler.desc;
+        // 分别改变签名和名称，单独匹配其中之一都不能视为可用。
+        handler.desc = "()I";
+        requireRejected(display, signature, "消费方法返回 int 而非 boolean");
+        handler.desc = "()Z";
+        handler.name += "$renamed";
+        requireRejected(display, signature, "消费方法已改名");
+
+        ClassNode loop = consumerClass("org/lwjglx/Lwjgl3ifyEventLoop.class");
+        FieldNode slot = loop.fields.stream()
+                .filter(field -> field.name.equals("event") && field.desc.equals("Lorg/lwjgl/sdl/SDL_Event;"))
+                .findFirst().orElseThrow(() -> new AssertionError("宿主缺少 SDL_Event 消费槽"));
+        slot.access &= ~Opcodes.ACC_STATIC;
+        requireRejected(loop, slot.name, "消费槽变为实例字段");
+    }
+
+    private ClassNode consumerClass(String path) throws Exception {
         try (InputStream input = getClass().getClassLoader().getResourceAsStream(path)) {
-            require(input != null, "缺少实际消费目标class");
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            byte[] buffer = new byte[4096]; int size;
-            while ((size = input.read(buffer)) >= 0) bytes.write(buffer, 0, size);
-            actual = bytes.toByteArray();
+            require(input != null, "缺少真实宿主资源：" + path);
+            ClassNode node = new ClassNode();
+            new ClassReader(input).accept(node, 0);
+            return node;
         }
-        byte[] name = "lwjgl3ify$handleSdlEvent".getBytes(StandardCharsets.UTF_8);
-        int changed = 0;
-        for (int index = 0; index <= actual.length - name.length; index++) {
-            boolean match = true;
-            for (int item = 0; item < name.length; item++) match &= actual[index + item] == name[item];
-            if (match) { actual[index + name.length - 1] = 'X'; changed++; }
-        }
-        require(changed == 1, "消费目标方法常量不唯一");
+    }
+
+    private void requireRejected(ClassNode node, String member, String change) throws Exception {
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        byte[] modified = writer.toByteArray();
+        String path = node.name + ".class";
         ClassLoader incompatible = new ClassLoader(getClass().getClassLoader()) {
             @Override public InputStream getResourceAsStream(String name) {
-                return name.equals(path) ? new ByteArrayInputStream(actual) : super.getResourceAsStream(name);
+                return name.equals(path) ? new ByteArrayInputStream(modified) : super.getResourceAsStream(name);
             }
         };
-        Object diagnostic = inspect.invoke(null, incompatible);
-        require(diagnostic != null && diagnostic.toString().contains("lwjgl3ify$handleSdlEvent()Z"),
-                "消费方法缺失没有精确诊断");
-        System.out.println("SDL_CONSUMER_BINDING actualDescriptor=()Z publicStatic=true eventSlot=SDL_Event missingMethodDiagnosed=true");
+        Method inspect = SceneNativeInputSupport.class.getDeclaredMethod("consumerFailure", ClassLoader.class);
+        inspect.setAccessible(true);
+        String diagnostic = (String) inspect.invoke(null, incompatible);
+        require(diagnostic != null && diagnostic.contains(member),
+                node.name + "：" + change + "，应拒绝绑定并定位到 " + member + "，实际诊断：" + diagnostic);
     }
 
     /** 提供窗口、事件槽、线程调度和启停/泵事件边界；Bindings 的 SDL 结构解析与宿主键映射执行生产实现。 */
