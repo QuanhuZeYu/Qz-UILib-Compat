@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '已存在的发布 tag，例如 1.0.0-beta1'
+        description: '已存在的发布 tag，例如 1.0.0-beta4'
         required: true
         type: string
       confirm:
@@ -38,15 +38,6 @@ on:
         description: 共同 Maven group fallback
         required: false
         type: string
-env:
-  UILIB_CORE_VERSION: ${{ inputs.uilibCoreVersion }}
-  UILIB_PLATFORM_VERSION: ${{ inputs.uilibPlatformVersion }}
-  UILIB_HOST_VERSION: ${{ inputs.uilibHostVersion }}
-  UILIB_CORE_GROUP: ${{ inputs.uilibCoreGroup }}
-  UILIB_PLATFORM_GROUP: ${{ inputs.uilibPlatformGroup }}
-  UILIB_HOST_GROUP: ${{ inputs.uilibHostGroup }}
-  UILIB_GROUP: ${{ inputs.uilibGroup }}
-  PYTHONUTF8: '1'
 permissions:
   contents: read
 concurrency:
@@ -56,9 +47,20 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      UILIB_CORE_VERSION: ${{ inputs.uilibCoreVersion }}
+      UILIB_PLATFORM_VERSION: ${{ inputs.uilibPlatformVersion }}
+      UILIB_HOST_VERSION: ${{ inputs.uilibHostVersion }}
+      UILIB_CORE_GROUP: ${{ inputs.uilibCoreGroup }}
+      UILIB_PLATFORM_GROUP: ${{ inputs.uilibPlatformGroup }}
+      UILIB_HOST_GROUP: ${{ inputs.uilibHostGroup }}
+      UILIB_GROUP: ${{ inputs.uilibGroup }}
+      PYTHONUTF8: '1'
     outputs:
       version: ${{ steps.version.outputs.version }}
       commit: ${{ steps.version.outputs.commit }}
+      tag_object: ${{ steps.version.outputs.tag_object }}
+      artifact: ${{ steps.version.outputs.artifact }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,24 +77,32 @@ jobs:
           set -euo pipefail
           TAG="$INPUT_TAG"
           if [[ ! "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
-            echo "tag 格式无效：$TAG" >&2; exit 1
+            echo "tag 格式无效：$TAG" >&2
+            exit 1
           fi
           if [[ "$INPUT_CONFIRM" != "PUBLISH $TAG" ]]; then
-            echo "确认短语不匹配：需要 PUBLISH $TAG" >&2; exit 1
+            echo "确认短语不匹配：需要 PUBLISH $TAG" >&2
+            exit 1
           fi
-          test -f ".changelogs/$TAG.md" || { echo "缺少静态发布说明" >&2; exit 1; }
-          VERSION="$TAG"
-          if [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$(git rev-parse HEAD)" ]]; then
-            echo "tag 未指向本次检出提交" >&2; exit 1
+          if [[ ! -s ".changelogs/$TAG.md" ]]; then
+            echo "缺少静态发布说明：.changelogs/$TAG.md" >&2
+            exit 1
           fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          commit="$(git rev-parse HEAD)"
+          tag_object="$(git rev-parse --verify "refs/tags/$TAG^{tag}")"
+          if [[ "$(git rev-parse "$tag_object^{commit}")" != "$commit" ]]; then
+            echo "tag 未指向本次检出提交" >&2
+            exit 1
+          fi
+          {
+            echo "version=$TAG"
+            echo "commit=$commit"
+            echo "tag_object=$tag_object"
+            echo "artifact=compat-release-${{ github.run_attempt }}"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -104,18 +114,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      - name: 校验依赖准备和发布工具
+      - name: 校验 Maven 解包与接口约束
         shell: bash
         run: |
           set -euo pipefail
           python -m unittest discover -s tools -p 'test_*.py'
-          node --test tools/release.test.mjs
       - name: 下载各自版本的正式 Release Maven ZIP
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build/ci
-          python tools/prepare-upstreams.py 2>&1 | tee build/ci/upstreams.log
+          if ! python tools/prepare-upstreams.py 2>&1 | tee build/ci/upstreams.log; then
+            echo "::error::上游 Maven ZIP 准备失败，请核对 uilibCoreVersion、uilibPlatformVersion、uilibHostVersion 与已发布的版本及附件。"
+            exit 1
+          fi
       - name: 从 tag 独立完整构建
         shell: bash
         env:
@@ -147,9 +159,15 @@ jobs:
           fi
           ./gradlew verifyReleaseVersion versionInfo build releaseAssets "-PreleaseTag=$RELEASE_TAG" "${dependency_args[@]}" \
             --no-daemon --console=plain 2>&1 | tee build/ci/build.log
+          for asset in "qz_uilib_compat-$RELEASE_TAG.jar" "qz-uilib-compat-$RELEASE_TAG-maven.zip" install-manifest.json; do
+            if [[ ! -s "build/release/$asset" ]]; then
+              echo "::error::缺少发布产物或文件为空：build/release/$asset"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: compat-release
+          name: ${{ steps.version.outputs.artifact }}
           compression-level: 0
           path: build/release/
           if-no-files-found: error
@@ -157,7 +175,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: compat-build-reports
+          name: compat-build-reports-${{ github.run_attempt }}
           path: |
             build/reports/
             build/test-results/
@@ -172,18 +190,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.build.outputs.commit }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: compat-release
-          path: release-assets
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - name: 检出本次工作流的发布工具与静态说明
         uses: actions/checkout@v4
         with:
@@ -191,9 +197,20 @@ jobs:
           path: .release-tools
           sparse-checkout: |
             tools/release.mjs
+            tools/release.test.mjs
             .changelogs
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: release-assets
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 校验本次工作流的发布工具
+        working-directory: .release-tools
+        run: node --test tools/release.test.mjs
       # 发布正文使用静态 changelog，按条目记录更新与升级说明；构建证据留在 Actions。
       - name: 创建或更新同一 Release
         shell: bash
@@ -201,12 +218,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           VERSION: ${{ needs.build.outputs.version }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+          TAG_OBJECT: ${{ needs.build.outputs.tag_object }}
         run: |
           set -euo pipefail
           node .release-tools/tools/release.mjs \
             --repo "$GITHUB_REPOSITORY" \
             --tag "$TAG" \
             --version "$VERSION" \
+            --commit "$COMMIT" \
+            --tag-object "$TAG_OBJECT" \
             --title "Qz-UILib-Compat $VERSION" \
             --asset "release-assets/qz_uilib_compat-$VERSION.jar" \
             --asset "release-assets/qz-uilib-compat-$VERSION-maven.zip" \
