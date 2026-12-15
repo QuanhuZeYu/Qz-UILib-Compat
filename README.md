@@ -6,8 +6,8 @@
 
 | 使用场景 | UILib 完整包 | Compat |
 | --- | --- | --- |
-| GTNH 2.9.0 正式版，使用已发布的 UILib beta5 | [5.0.0-beta5 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta5/qz-uilib-minecraft-5.0.0-beta5-1.7.10.zip) | [下载 1.0.0-beta3 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta3/qz_uilib_compat-1.0.0-beta3.jar) |
-| 下一版：建筑师首个 Beta 等要求 UILib beta6 的模组 | `5.0.0-beta6` | [1.0.0-beta4 更新说明](.changelogs/1.0.0-beta4.md) |
+| GTNH 2.9.0 正式版，含建筑师首个 Beta | [5.0.0-beta6 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta6/qz-uilib-minecraft-5.0.0-beta6-1.7.10.zip) | [下载 1.0.0-beta4 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta4/qz_uilib_compat-1.0.0-beta4.jar) |
+| GTNH 2.9.0 正式版，保留 UILib beta5 的旧组合 | [5.0.0-beta5 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta5/qz-uilib-minecraft-5.0.0-beta5-1.7.10.zip) | [下载 1.0.0-beta3 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta3/qz_uilib_compat-1.0.0-beta3.jar) |
 
 其他整合包版本见[GTNH 版本搭配表](https://github.com/QuanhuZeYu/Qz-GTNH#uilib-怎么搭配)。升级时按同一行配对；[UILib 发行页](https://github.com/QuanhuZeYu/Qz-UILib/releases) 和 [Compat 发行页](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases) 分别提供下载。
 
@@ -44,4 +44,4 @@ node tools/uilib-baseline.mjs --repository build/ci/baseline
 
 ## 许可
 
-自有代码采用 [MIT](LICENSE)；随附组件的[第三方通知](https://github.com/QuanhuZeYu/Qz-UILib-Platform/blob/5.0.0-beta5/THIRD-PARTY-NOTICES.md) 保留原有许可。
+自有代码采用 [MIT](LICENSE)；随附组件的[第三方通知](https://github.com/QuanhuZeYu/Qz-UILib-Platform/blob/5.0.0-beta6/THIRD-PARTY-NOTICES.md) 保留原有许可。
