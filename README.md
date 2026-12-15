@@ -1,36 +1,46 @@
-# Qz-UILib-Compat
+# Qz-UILib Compat
 
-Forge 1.7.10 的可选兼容 Mod，**1.0.0-beta3** 配套 **Qz-UILib 5.0.0-beta5**。
+让 Forge 1.7.10 上的 UILib 与 GTNH 的渲染、输入和字体组件一起工作。**如果使用 GTNH 2.9.0 或通过 lwjgl3ify / RFB 运行 LWJGL3，请同时安装 UILib 和 Compat。** 其他 Minecraft 版本不使用此包。
+
+## 选择配套版本
+
+| 使用场景 | UILib 完整包 | Compat |
+| --- | --- | --- |
+| GTNH 2.9.0 正式版，使用已发布的 UILib beta5 | [5.0.0-beta5 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta5/qz-uilib-minecraft-5.0.0-beta5-1.7.10.zip) | [下载 1.0.0-beta3 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta3/qz_uilib_compat-1.0.0-beta3.jar) |
+| 下一版：建筑师首个 Beta 等要求 UILib beta6 的模组 | `5.0.0-beta6` | [1.0.0-beta4 更新说明](.changelogs/1.0.0-beta4.md) |
+
+其他整合包版本见[GTNH 版本搭配表](https://github.com/QuanhuZeYu/Qz-GTNH#uilib-怎么搭配)。升级时按同一行配对；[UILib 发行页](https://github.com/QuanhuZeYu/Qz-UILib/releases) 和 [Compat 发行页](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases) 分别提供下载。
 
 ## 安装
 
-1. 安装 [Qz-UILib Minecraft 5.0.0-beta5](https://github.com/QuanhuZeYu/Qz-UILib/releases/tag/5.0.0-beta5) 的 Forge 1.7.10 完整安装包。
-2. 安装 [UniMixins 0.3.1](https://github.com/LegacyModdingMC/UniMixins/releases/tag/0.3.1) 的 `+unimixins-all-1.7.10-0.3.1.jar`；整合包已提供时保留一份。
-3. 将本版本的 [兼容包](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta3/qz_uilib_compat-1.0.0-beta3.jar) 放入实例的 `mods`，移除旧版 Compat。
-
-Angelica、lwjgl3ify/RFB 和 AE2 均按需使用；只有已安装的目标 Mod 才启用相应适配。
+1. 关闭游戏，移出旧版 UILib 组件和旧的 `qz_uilib_compat`。
+2. 将同一版 UILib ZIP 内的所有 JAR 和配套的 Compat JAR 放进实例的 `mods`。
+3. 确认已安装 [UniMixins 0.3.1](https://github.com/LegacyModdingMC/UniMixins/releases/tag/0.3.1) 的 `+unimixins-all-1.7.10-0.3.1.jar`，只需一份。
 
 ## 适配内容
 
-- Angelica/Iris：字体提交顺序与显示列表回放。
-- lwjgl3ify/RFB：增强输入与 LWJGL3 接入。
-- AE2：监控面板的字体与缓存更新。
-- GTNH：私用字符映射到 Unicode，沿用 UILib 字体渲染。
+- **Angelica / Iris**：处理字体绘制顺序与显示列表回放。
+- **lwjgl3ify / RFB**：接入 LWJGL3 和增强输入。
+- **AE2**：更新监控面板字体与缓存。
+- **GTNH**：将私用字符映射为 Unicode，交给 UILib 绘制。映射默认开启；修改 `config/qz_uilib_compat.yaml` 中的 `gtnh.mapPrivateCharacters` 后按 F3+T 或重启生效。
 
-GTNH 映射默认开启；在 `config/qz_uilib_compat.yaml` 中设置 `gtnh.mapPrivateCharacters`，按 F3+T 或重启生效。
+仅启用已安装模组的适配，无需为了 Compat 额外安装 Angelica、Iris 或 AE2。
 
-## 开发接入
+<details>
+<summary>从源码构建与验证</summary>
 
-开发分支锁定的上游版本见 [gradle.properties](gradle.properties)。已有对应 Maven 目录时直接传 `-PuilibRepository=<URI>`；独立检出时按锁定提交准备依赖，再将下方 `<URI>` 换成输出的 `QZ_BASELINE_REPOSITORY`：
+开发分支的上游版本见 [gradle.properties](gradle.properties)。已有对应的本地 Maven 仓库时，直接把下方 `<URI>` 换成仓库地址。独立检出时可先运行第一条命令，用它输出的 `QZ_BASELINE_REPOSITORY` 作为 `<URI>`。
 
 ```text
 node tools/uilib-baseline.mjs --repository build/ci/baseline
 ./gradlew build -PuilibRepository=<URI>
 ```
 
-`build` 会检查真实模组接口和 SDL 输入。加 `-PcompatPrismRoot=<Prism 根目录>` 可读取本机整合包，来源和哈希见 `build/reports/abi-inputs.json`。需要验证实际窗口和字形像素时，运行 `./gradlew deviceCheck -PuilibRepository=<URI>`。
+`build` 会检查实际模组接口和 SDL 输入。可用 `-PcompatPrismRoot=<Prism 根目录>` 指定本机整合包，输入来源及摘要见 `build/reports/abi-inputs.json`。需要验证窗口和字形像素时，将任务名改为 `deviceCheck`。
 
 [兼容规格](specs/2026-10-21-compat-spec.md) · [生产构建与安装清单](build.gradle) · [ABI 与设备验证](gradle/verification.gradle)
+
+</details>
 
 ## 许可
 
