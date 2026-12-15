@@ -231,5 +231,4 @@ jobs:
             --title "Qz-UILib-Compat $VERSION" \
             --asset "release-assets/qz_uilib_compat-$VERSION.jar" \
             --asset "release-assets/qz-uilib-compat-$VERSION-maven.zip" \
-            --asset "release-assets/install-manifest.json" \
             --changelog ".release-tools/.changelogs/$TAG.md"
