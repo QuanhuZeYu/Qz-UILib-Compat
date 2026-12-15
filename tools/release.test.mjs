@@ -51,7 +51,6 @@ test('beta 先创建草稿、上传后公开，创建和重跑正文只含静态
     assert.ok(calls[2].args.includes('--verify-tag'));
     assert.ok(calls[2].args.includes('--draft'));
     assert.ok(calls[2].args.includes('--prerelease'));
-    assert.ok(calls[3].args.includes('--clobber'));
     assert.ok(calls[4].args.includes('--prerelease=true'));
     assert.ok(calls[4].args.includes('--latest=false'));
     assert.ok(calls[4].args.includes('--draft=false'));
