@@ -6,6 +6,8 @@ Qz-UILib-Compat 是独立 MIT Forge 1.7.10 Mod，modId 为 `qz_uilib_compat`，�
 
 ## 职责与行为
 
+正式发行宿主的 FML 依赖下界取实际消费的宿主版本。Git 开发坐标保留宿主必需关系，提交距离与哈希不参与兼容判断。Core 与宿主分文件安装，客户端装入 Iris 提供者时核对实际加载的顶点颜色接口。专服和未安装 Iris 的客户端不加载该提供者。
+
 UILib scene、信号、PaintPlan、字体、资源与 GPU backend 继续拥有呈现权威。兼容层仅提供有效宿主状态、外部 program/vertex ABI、原生事件事实及提交屏障，不复制渲染体系、不删除功能。中性 SPI 缺席时使用原版即时路径；已检测到的外部 ABI 不匹配须明确诊断。
 
 Angelica 2.2.10 的 pipeline helper 返回 boolean、ctx 包可见；2.2.28 返回 void、ctx public，分别选择精确 Mixin。显示列表捕获逻辑 PaintPlan 与其源租约，回放时读取当前有效矩阵并申请当前字形资源；COMPILE_AND_EXECUTE 同时执行一次。暂停只有取得非 null recorder 才拥有恢复权，finally 归还该 recorder；普通回放不得 resume(null)。

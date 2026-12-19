@@ -58,11 +58,27 @@ java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = Java
 def generatedVersion = layout.buildDirectory.dir('generated/version')
 tasks.register('generateCompatVersion') {
     inputs.property 'gitBuildVersion', project.version.toString()
+    inputs.property 'uilibHostVersion', hostVersion
+    inputs.property 'uilibCoreVersion', coreVersion
     outputs.dir generatedVersion
     doLast {
+        // 仅用正式发行坐标作下界。FML 会把提交距离和哈希一起排序，无法据此判断开发版的 ABI。
+        def dependency = 'required-after:qz_uilib'
+        if (hostVersion ==~ /[0-9]+[.][0-9]+[.][0-9]+(?:[.-](?:alpha|beta|rc)[.-]?[0-9]+)?/) {
+            dependency += "@[$hostVersion,)"
+        }
         def target = new File(generatedVersion.get().asFile, 'club/heiqi/uilib/compat/CompatVersion.java')
         target.parentFile.mkdirs()
-        target.text = 'package club.heiqi.uilib.compat; public final class CompatVersion { public static final String VERSION = "' + project.version + '"; }'
+        target.setText("""package club.heiqi.uilib.compat;
+
+public final class CompatVersion {
+    public static final String VERSION = ${JsonOutput.toJson(project.version.toString())};
+    public static final String CORE_VERSION = ${JsonOutput.toJson(coreVersion)};
+    static final String DEPENDENCIES = ${JsonOutput.toJson(dependency)};
+
+    private CompatVersion() {}
+}
+""", 'UTF-8')
     }
 }
 sourceSets.main.java.srcDir generatedVersion

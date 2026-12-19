@@ -1,16 +1,16 @@
 package club.heiqi.uilib.compat.mc1710.angelica.shared;
 
-import club.heiqi.uilib.host.client.font.compat.*;
-import club.heiqi.uilib.host.client.font.context.*;
-import club.heiqi.uilib.host.client.gl.*;
-
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.Objects;
+
+import club.heiqi.uilib.compat.CompatVersion;
+import club.heiqi.uilib.host.client.font.context.FontRenderContext;
 import club.heiqi.uilib.host.client.gl.GlApi;
 import club.heiqi.uilib.host.client.gl.GlProgramProvider;
 import club.heiqi.uilib.host.client.gl.GlProgramScope;
-import club.heiqi.uilib.compat.mc1710.angelica.shared.GlFontIrisProducer;
 import club.heiqi.uilib.host.client.gl.GlVertexProducer;
-import club.heiqi.uilib.host.client.font.context.FontRenderContext;
+import club.heiqi.uilib.ui.render.batch.OrderedQuadBatch;
 
 /** 为 Minecraft 宿主提供可选 Iris 接入，GL binding 由宿主注入；缺席查询返回 false，活动 pass 才创建 scope。 */
 public final class IrisProgramProvider implements GlProgramProvider {
@@ -22,6 +22,15 @@ public final class IrisProgramProvider implements GlProgramProvider {
     public IrisProgramProvider(ClassLoader loader, GlApi gl) {
         this.loader = Objects.requireNonNull(loader, "loader");
         this.gl = Objects.requireNonNull(gl, "gl");
+        // Core 是单独的运行件，主模组版本无法识别残留的旧 Jar。仅在宿主发现 Iris 后校验一次。
+        try {
+            MethodHandles.publicLookup().findVirtual(OrderedQuadBatch.Quad.class, "colorChannel",
+                    MethodType.methodType(float.class, int.class, int.class));
+        } catch (ReflectiveOperationException | NoClassDefFoundError mismatch) {
+            throw new IllegalStateException("UILib Core 缺少 Iris 字体渲染所需的 Quad.colorChannel(int, int)。"
+                    + "Compat " + CompatVersion.VERSION + " 编译时使用 Core " + CompatVersion.CORE_VERSION
+                    + "。请用配套的 UILib 完整 ZIP 一起替换主模组、Core 和字体适配库。", mismatch);
+        }
     }
 
     @Override
