@@ -8,6 +8,8 @@ Qz-UILib-Compat 是独立 MIT Forge 1.7.10 Mod，modId 为 `qz_uilib_compat`，�
 
 正式发行宿主的 FML 依赖下界取实际消费的宿主版本。Git 开发坐标保留宿主必需关系，提交距离与哈希不参与兼容判断。Core 与宿主分文件安装，客户端装入 Iris 提供者时核对实际加载的顶点颜色接口。专服和未安装 Iris 的客户端不加载该提供者。
 
+Compat 随包的 LWJGL3 绑定与宿主的 gl-renderer 必须配套。当前开发基线与 UILib beta7 的绑定都实现了 `GlImageResources.MipmapDriver`，beta6 正式版渲染库没有该接口。跨 GTNH 版本复用同一套 UILib 与 Compat 时，保持这些依赖一致。
+
 UILib scene、信号、PaintPlan、字体、资源与 GPU backend 继续拥有呈现权威。兼容层仅提供有效宿主状态、外部 program/vertex ABI、原生事件事实及提交屏障，不复制渲染体系、不删除功能。中性 SPI 缺席时使用原版即时路径；已检测到的外部 ABI 不匹配须明确诊断。
 
 Angelica 2.2.10 的 pipeline helper 返回 boolean、ctx 包可见；2.2.28 返回 void、ctx public，分别选择精确 Mixin。显示列表捕获逻辑 PaintPlan 与其源租约，回放时读取当前有效矩阵并申请当前字形资源；COMPILE_AND_EXECUTE 同时执行一次。暂停只有取得非 null recorder 才拥有恢复权，finally 归还该 recorder；普通回放不得 resume(null)。
@@ -20,4 +22,20 @@ GTNH 私用显示字符沿宿主中性 `textMapping()` 快照和共同格式解�
 
 ## 验证与安装
 
-完整 build 检查 Java8 输出及产物边界；默认从明确公开 Maven 坐标获取 Angelica 2.2.10、2.2.28、2.2.43，AE2 rv3-beta-1050、1080、1095-GTNH 与 UniMixins 实际发行 Jar，校验 descriptor、Mixin 选择与显示列表暂停所有权，覆盖缺席路径和 GTNH 2.9.0 正式组合。`-P<ABI配置名>Jar=<文件>` 显式选择单个实机输入，其余输入沿 Maven 解析；`-PcompatPrismRoot` 保留为整组实例选择入口。安装输出 `build/install-manifest.json`，schemaVersion=1、host=legacy，列出精确文件和 Maven 依赖身份及 SHA256。安装必须显式选择目标实例；实机验收覆盖六向监控、移动/旋转镜头、数量变化、冷字形、开关来回切换与重进服；编译/ABI 检查不外推为实机成功。
+完整 build 检查 Java8 输出、产物边界、可选组件缺席路径、实际发行 Jar 的 descriptor、UniMixins 选择与显示列表暂停所有权。每组均验证同一个 Compat 构建。
+
+| GTNH | Angelica | AE2 rv3-beta 版本 |
+| --- | --- | --- |
+| 2.9.0 beta 3 | 2.2.10 | 1050-GTNH |
+| 2.9.0 RC 2 | 2.2.28 | 1080-GTNH |
+| 2.9.0 | 2.2.43 | 1095-GTNH |
+| 2.9.1、2.9.2 | 2.2.46 | 1104-GTNH |
+| 2.9.3 | 2.2.53 | 1104-GTNH |
+
+无窗口 SDL 验证保留原有 lwjgl3ify 3.0.31 宿主，另用 2.9.1 至 2.9.3 共用的 lwjgl3ify 3.1.0 及其 forgePatches 验证 RFB 插桩和输入顺序。
+
+独立 Iris 像素场景使用 Angelica 2.2.10、2.2.28、2.2.43。2.2.46 和 2.2.53 的 Pass 在绑定时选择着色器变体，像素回放由完整游戏宿主验证。
+
+默认从公开 Maven 坐标解析。`-PcompatPrismRoot` 选用整组实例，共用组件可从其中任一对应实例取得。启动器依赖 forgePatches 仍从 Maven 解析。`-P<ABI配置名>Jar=<文件>` 可单独指定输入，优先于两者。
+
+安装输出 `build/install-manifest.json`，schemaVersion=1、host=legacy，列出精确文件和 Maven 依赖身份及 SHA256。安装必须显式选择目标实例。实机验收覆盖六向监控、移动和旋转镜头、数量变化、冷字形、开关来回切换与重进服。编译和 ABI 检查不外推为实机成功。

@@ -1,15 +1,17 @@
 # Qz-UILib Compat
 
-让 Forge 1.7.10 上的 UILib 与 GTNH 的渲染、输入和字体组件一起工作。**如果使用 GTNH 2.9.0 或通过 lwjgl3ify / RFB 运行 LWJGL3，请同时安装 UILib 和 Compat。** 其他 Minecraft 版本不使用此包。
+让 Forge 1.7.10 上的 UILib 与 GTNH 的渲染、输入和字体组件一起工作。**使用 GTNH 2.9.0 至 2.9.3 或通过 lwjgl3ify / RFB 运行 LWJGL3 时，请同时安装 UILib 和 Compat。** 其他 Minecraft 版本不使用此包。
 
 ## 选择配套版本
+
+当前源码用同一个 Compat JAR 适配 GTNH 2.9.0 至 2.9.3，保留 2.9.0 beta 3 和 RC 2 支持。正式下载按[GTNH 版本搭配表](https://github.com/QuanhuZeYu/Qz-GTNH#uilib-怎么搭配)选择，升级时按同一行配对。保留 UILib beta6 时请使用正式版 Compat beta4，当前源码默认构建的 LWJGL3 绑定需要新版渲染库。
 
 | 使用场景 | UILib 完整包 | Compat |
 | --- | --- | --- |
 | GTNH 2.9.0 正式版，使用[建筑师](https://github.com/QuanhuZeYu/Qz-GTNH#建筑师) | [5.0.0-beta6 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta6/qz-uilib-minecraft-5.0.0-beta6-1.7.10.zip) | [下载 1.0.0-beta4 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta4/qz_uilib_compat-1.0.0-beta4.jar) |
 | GTNH 2.9.0 正式版，保留 UILib beta5 的旧组合 | [5.0.0-beta5 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta5/qz-uilib-minecraft-5.0.0-beta5-1.7.10.zip) | [下载 1.0.0-beta3 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta3/qz_uilib_compat-1.0.0-beta3.jar) |
 
-其他整合包版本见[GTNH 版本搭配表](https://github.com/QuanhuZeYu/Qz-GTNH#uilib-怎么搭配)。升级时按同一行配对。若日志提示 `Quad.colorChannel` 缺失，请一并替换 ZIP 中同名的 Core 和字体适配库。
+若日志提示 `Quad.colorChannel` 缺失，请一并替换 ZIP 中同名的 Core 和字体适配库。
 
 ## 安装
 
@@ -36,7 +38,9 @@ node tools/uilib-baseline.mjs --repository build/ci/baseline
 ./gradlew build -PuilibRepository=<URI>
 ```
 
-`build` 会检查实际模组接口和 SDL 输入。可用 `-PcompatPrismRoot=<Prism 根目录>` 指定本机整合包，输入来源及摘要见 `build/reports/abi-inputs.json`。需要验证窗口和字形像素时，将任务名改为 `deviceCheck`。
+`build` 会检查实际模组接口和 SDL 输入。可用 `-PcompatPrismRoot=<Prism 根目录>` 指定本机整合包，输入来源及摘要见 `build/reports/abi-inputs.json`。
+
+`deviceCheck` 检查字形像素和 lwjgl3ify 3.0.31 窗口输入。`irisPassTargetScenario` 检查 Angelica 2.2.10、2.2.28、2.2.43 的绘制目标。GTNH 2.9.1 至 2.9.3 的 Iris 绘制与窗口输入请在完整整合包中验证。
 
 [兼容规格](specs/2026-10-21-compat-spec.md) · [生产构建与安装清单](build.gradle) · [ABI 与设备验证](gradle/verification.gradle)
 

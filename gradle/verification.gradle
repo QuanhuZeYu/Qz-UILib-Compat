@@ -28,32 +28,41 @@ tasks.withType(Test).configureEach {
     failOnNoDiscoveredTests = false
 }
 
-// 每组按 Angelica、AE2 排列；证据和场景实参沿用相同顺序。
+// 同一发行 Jar 只解析一次。共享组件可从任一对应的 Prism 实例取得。
 def abiInputs = [:]
-def registerPack = { String instance, String angelicaName, String angelicaVersion, String aeName, String aeVersion ->
-    def mods = instance + "/.minecraft/mods/"
-    abiInputs[angelicaName] = [
-        coordinate: "com.github.GTNewHorizons:Angelica:${angelicaVersion}",
-        path: mods + "angelica-${angelicaVersion}.jar"
+def registerMod = { String name, String coordinate, String filename, List versions ->
+    abiInputs[name] = [
+        coordinate: coordinate,
+        paths: versions.collect { "GT_New_Horizons_${it}_Java_17-26/.minecraft/mods/${filename}" }
     ]
-    abiInputs[aeName] = [
-        coordinate: "com.github.GTNewHorizons:Applied-Energistics-2-Unofficial:${aeVersion}",
-        path: mods + "appliedenergistics2-${aeVersion}.jar"
-    ]
-    [angelica: angelicaName, ae: aeName]
+    name
 }
-def rcInstance = 'GT_New_Horizons_2.9.0-RC-2_Java_17-26'
-def beta = registerPack('GT_New_Horizons_2.9.0-beta-3_Java_17-26',
-    'angelica2210Abi', '2.2.10', 'ae21050Abi', 'rv3-beta-1050-GTNH')
-def rc = registerPack(rcInstance,
-    'angelica2228Abi', '2.2.28', 'ae21080Abi', 'rv3-beta-1080-GTNH')
-def release = registerPack('GT_New_Horizons_2.9.0_Java_17-26',
-    'angelica2243Abi', '2.2.43', 'ae21095Abi', 'rv3-beta-1095-GTNH')
+def angelica = { String version, List versions ->
+    registerMod("angelica${version.replace('.', '')}Abi", "com.github.GTNewHorizons:Angelica:${version}",
+        "angelica-${version}.jar", versions)
+}
+def ae2 = { String revision, List versions ->
+    def version = "rv3-beta-${revision}-GTNH"
+    registerMod("ae2${revision}Abi", "com.github.GTNewHorizons:Applied-Energistics-2-Unofficial:${version}",
+        "appliedenergistics2-${version}.jar", versions)
+}
+def betaVersions = ['2.9.0-beta-3']
+def rcVersions = ['2.9.0-RC-2']
+def beta = [angelica: angelica('2.2.10', betaVersions), ae: ae2('1050', betaVersions)]
+def rc = [angelica: angelica('2.2.28', rcVersions), ae: ae2('1080', rcVersions)]
+def release = [angelica: angelica('2.2.43', ['2.9.0']), ae: ae2('1095', ['2.9.0'])]
+def sharedVersions = ['2.9.1', '2.9.2']
+def updatedVersions = sharedVersions + '2.9.3'
+def ae1104 = ae2('1104', updatedVersions)
+def release291 = [angelica: angelica('2.2.46', sharedVersions), ae: ae1104]
+def release293 = [angelica: angelica('2.2.53', ['2.9.3']), ae: ae1104]
 def unimixinsVersion = '0.3.1'
-abiInputs.unimixinsAbi = [
-    coordinate: "io.github.legacymoddingmc:unimixins:${unimixinsVersion}",
-    path: "${rcInstance}/.minecraft/mods/+unimixins-all-1.7.10-${unimixinsVersion}.jar"
-]
+registerMod('unimixinsAbi', "io.github.legacymoddingmc:unimixins:${unimixinsVersion}",
+    "+unimixins-all-1.7.10-${unimixinsVersion}.jar", rcVersions + ['2.9.0'] + updatedVersions)
+def lwjgl310 = 'com.github.GTNewHorizons:lwjgl3ify:3.1.0'
+registerMod('lwjgl310Abi', lwjgl310, 'lwjgl3ify-3.1.0.jar', updatedVersions)
+// forgePatches 属于启动器依赖，不在实例 mods 目录内。
+abiInputs.rfb310Abi = [coordinate: lwjgl310 + ':forgePatches', paths: []]
 abiInputs.each { name, input ->
     configurations.create(name)
     dependencies.add(name, input.coordinate + '@jar')
@@ -66,8 +75,9 @@ def actualJar = { String name ->
     File artifact
     if (explicit.isPresent()) {
         artifact = file(explicit.get())
-    } else if (prism.isPresent()) {
-        artifact = file(prism.get() + '/instances/' + abiInputs[name].path)
+    } else if (prism.isPresent() && abiInputs[name].paths) {
+        def candidates = abiInputs[name].paths.collect { file(prism.get() + '/instances/' + it) }
+        artifact = candidates.find { it.isFile() } ?: candidates.first()
     } else {
         artifact = configurations.getByName(name).singleFile
     }
@@ -101,7 +111,7 @@ def compat = 'club.heiqi.uilib.compat.mc1710.'
 def shared = compat + 'angelica.shared.'
 def integration = 'club.heiqi.uilib.ui.scene.integration.'
 
-// 合同均以 beta 为基线，分别对照 RC 和正式版。
+// 每个不同组合与 beta 对照，2.9.1 和 2.9.2 使用相同的发行 Jar。
 def contract = { String name, String entry, List inputsInOrder ->
     scenario(name, compat + entry).configure {
         dependsOn 'abiInputEvidence'
@@ -113,9 +123,12 @@ def contract = { String name, String entry, List inputsInOrder ->
 def registerContracts = { pack, String contractName, String pluginName ->
     contract(contractName, 'CompatContractScenario', [beta.angelica, beta.ae, pack.angelica, pack.ae])
     contract(pluginName, 'UniMixinsPluginScenario', ['unimixinsAbi', beta.angelica, pack.angelica])
+    check.dependsOn contractName, pluginName
 }
 registerContracts(rc, 'compatContractScenario', 'unimixinsPluginScenario')
 registerContracts(release, 'gtnh290ContractScenario', 'unimixinsPlugin290Scenario')
+registerContracts(release291, 'gtnh291ContractScenario', 'unimixinsPlugin291Scenario')
+registerContracts(release293, 'gtnh293ContractScenario', 'unimixinsPlugin293Scenario')
 
 scenario('gtnhCharacterMappingScenario', compat + 'gtnh.GtnhCharacterMappingScenario').configure {
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
@@ -141,6 +154,7 @@ scenario('irisProducerBatchScenario', shared + 'IrisProducerGlScenario').configu
     args 'pure-batch'
 }
 
+// 设备场景只抽取 use、useNow 和 applyState。2.2.46 起另有 bindSelected，像素回放需在完整宿主验证。
 def angelicaInputs = [beta.angelica, rc.angelica, release.angelica]
 scenario('irisPassTargetScenario', shared + 'IrisPassTargetGlScenario').configure {
     doFirst {
@@ -151,16 +165,21 @@ if (prism.isPresent() || angelicaInputs.any { providers.gradleProperty(it + 'Jar
     check.dependsOn 'irisPassTargetScenario'
 }
 
-def sdlScenario = { String name, String mode ->
+def sdlScenario = { String name, String mode, host = configurations.rfbApi + configurations.nativeInputHost ->
     def task = scenario(name, integration + 'RfbNativeInputScenario')
     task.configure {
-        classpath = configurations.rfbApi + configurations.nativeInputHost + sourceSets.test.runtimeClasspath
+        classpath = host + (sourceSets.test.runtimeClasspath - configurations.rfbApi)
         jvmArgs '-Djava.system.class.loader=com.gtnewhorizons.retrofuturabootstrap.RfbSystemClassLoader'
         args mode
     }
     return task
 }
 sdlScenario('nativeSdlTextInputScenario', 'native-only').configure {
+    maxHeapSize = '1024m'
+}
+def host310 = files(providers.provider { [actualJar('rfb310Abi'), actualJar('lwjgl310Abi')] })
+sdlScenario('nativeSdlTextInput310Scenario', 'native-only', host310).configure {
+    dependsOn 'abiInputEvidence'
     maxHeapSize = '1024m'
 }
 sdlScenario('sdlTextInputScenario', 'window')
@@ -176,6 +195,6 @@ tasks.register('deviceCheck') {
 
 check {
     dependsOn 'gtnhCharacterMappingScenario', 'externalReplayScenario', 'angelicaReplayScenario'
-    dependsOn 'gtnh290ContractScenario', 'unimixinsPlugin290Scenario', 'unimixinsPluginScenario', 'compatContractScenario'
-    dependsOn 'verifyArtifact', 'irisProducerBatchScenario', 'nativeSdlTextInputScenario'
+    dependsOn 'verifyArtifact', 'irisProducerBatchScenario'
+    dependsOn 'nativeSdlTextInputScenario', 'nativeSdlTextInput310Scenario'
 }
