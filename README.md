@@ -4,41 +4,46 @@
 
 ## 选择配套版本
 
-正式下载按[GTNH 版本搭配表](https://github.com/QuanhuZeYu/Qz-GTNH#uilib-怎么搭配)选择，升级时按同一行配对。保留 UILib beta6 时请使用正式版 Compat beta4，当前源码默认构建的 LWJGL3 绑定需要新版渲染库。
+**GTNH 2.6.0 至 2.9.3 共用同一份 Compat JAR。** 新装或升级请用第一行。Compat 1.0.0-beta5 要求 UILib 的 Minecraft 主模组至少为 5.0.0-beta8。
 
 | 使用场景 | UILib 完整包 | Compat |
 | --- | --- | --- |
-| GTNH 2.9.0 正式版，使用[建筑师 0.1.0-beta3](https://github.com/QuanhuZeYu/Qz-GTNH#建筑师) | [5.0.0-beta7 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta7/qz-uilib-minecraft-5.0.0-beta7-1.7.10.zip) | [下载 1.0.0-beta4 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta4/qz_uilib_compat-1.0.0-beta4.jar) |
+| GTNH 2.6.0 至 2.9.3 通用版 | [5.0.0-beta8 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta8/qz-uilib-minecraft-5.0.0-beta8-1.7.10.zip) | [下载 1.0.0-beta5 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta5/qz_uilib_compat-1.0.0-beta5.jar) |
+| GTNH 2.9.0 正式版，保留 UILib beta7 的旧组合 | [5.0.0-beta7 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta7/qz-uilib-minecraft-5.0.0-beta7-1.7.10.zip) | [下载 1.0.0-beta4 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta4/qz_uilib_compat-1.0.0-beta4.jar) |
 | GTNH 2.9.0 正式版，保留 UILib beta5 的旧组合 | [5.0.0-beta5 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta5/qz-uilib-minecraft-5.0.0-beta5-1.7.10.zip) | [下载 1.0.0-beta3 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta3/qz_uilib_compat-1.0.0-beta3.jar) |
 
-若日志提示 `Quad.colorChannel` 缺失，请一并替换 ZIP 中同名的 Core 和字体适配库。
+保留 UILib beta6 时沿用 Compat beta4。其他旧组合见 [GTNH 版本搭配表](https://github.com/QuanhuZeYu/Qz-GTNH#uilib-怎么搭配)。
 
 ## 安装
 
-1. 关闭游戏，移出旧版 UILib 组件和旧的 `qz_uilib_compat`。
-2. 将同一版 UILib ZIP 内的所有 JAR 和配套的 Compat JAR 放进实例的 `mods`。
-3. 保留整合包自带的 UniMixins，只需一份。GTNH 2.9.0 的配套版本为 [0.3.1](https://github.com/LegacyModdingMC/UniMixins/releases/tag/0.3.1)。
+1. 关闭游戏，移出旧版 UILib、Core、字体适配库和 Compat，保留配置文件。
+2. 解压 UILib 完整包，把里面的 **全部 JAR** 和单独下载的 **Compat JAR** 放进实例的 `mods`。同名组件也要一起替换。
+3. GTNH 保留整合包自带的一份 UniMixins。自行组装 Forge 1.7.10 环境时可安装 [UniMixins 0.3.1](https://github.com/LegacyModdingMC/UniMixins/releases/tag/0.3.1) 的 `+unimixins-all` 包。
+
+UILib 5.0.0-beta8 完整包使用 Core 和 Platform 5.0.0-beta7。若日志提示 `Quad.colorChannel` 或 `MipmapDriver` 缺失，请先检查是否混用了旧组件。
 
 ## 适配内容
 
-开发版用同一个 Compat JAR 适配 GTNH 2.6.0、2.6.1、2.7.0 至 2.7.4、2.8.0 至 2.8.4 和 2.9.0 至 2.9.3。另支持 2.7.0 beta 4 和 2.9.0 的 beta、RC。请一起使用配套的 UILib。
+通用版覆盖 GTNH 2.6.0、2.6.1、2.7.0 至 2.7.4、2.8.0 至 2.8.4 和 2.9.0 至 2.9.3。另支持 2.7.0 beta 4、2.9.0 beta 1 至 3 和 RC 1、RC 2。
 
-- **Angelica / Iris**：处理字体绘制顺序与显示列表回放。
-- **lwjgl3ify / RFB**：有 SDL 事件循环时启用增强输入，早期 GLFW 版本保留游戏的键鼠和文本输入。
-- **AE2**：更新监控面板字体与缓存。
-- **GTNH**：将私用字符映射为 Unicode，交给 UILib 绘制。映射默认开启；修改 `config/qz_uilib_compat.yaml` 中的 `gtnh.mapPrivateCharacters` 后按 F3+T 或重启生效。
+- **Angelica / Iris** 按版本选择字体绘制和显示列表回放方式。
+- **lwjgl3ify / RFB** 沿用 UILib 的缩略图过滤和文字渲染设置。有 SDL 事件循环时启用增强输入，早期 GLFW 版本保留游戏的键鼠和文本输入。
+- **AE2** 在字体设置变化后更新监控面板的显示缓存。
+- **GTNH** 默认将私用字符映射为 Unicode 显示。可在 `config/qz_uilib_compat.yaml` 把 `gtnh.mapPrivateCharacters` 设为 `false` 关闭映射。修改后按 F3+T 或重启游戏生效。
 
 仅启用已安装模组的适配，无需为了 Compat 额外安装 Angelica、Iris 或 AE2。
 
 <details>
 <summary>从源码构建与验证</summary>
 
-开发分支的上游版本见 [gradle.properties](gradle.properties)。已有对应的本地 Maven 仓库时，直接把下方 `<URI>` 换成仓库地址。独立检出时可先运行第一条命令，用它输出的 `QZ_BASELINE_REPOSITORY` 作为 `<URI>`。
+按 [gradle.properties](gradle.properties) 中的版本准备 Core、Platform 和 Minecraft 的 Maven ZIP，再构建 Compat。
 
 ```text
-node tools/uilib-baseline.mjs --repository build/ci/baseline
-./gradlew build -PuilibRepository=<URI>
+python tools/prepare-upstreams.py
+./gradlew build
 ```
+
+已有包含上述依赖的 Maven 仓库时，直接运行 `./gradlew build -PuilibRepository=<URI>`。接入 Compat 可下载 [Maven 开发包](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta5/qz-uilib-compat-1.0.0-beta5-maven.zip)，坐标为 `club.heiqi.uilib:qz_uilib_compat:1.0.0-beta5`。
 
 `build` 会检查实际模组接口和 SDL 输入。可用 `-PcompatPrismRoot=<Prism 根目录>` 指定本机整合包，输入来源及摘要见 `build/reports/abi-inputs.json`。
 
@@ -50,4 +55,4 @@ node tools/uilib-baseline.mjs --repository build/ci/baseline
 
 ## 许可
 
-自有代码采用 [MIT](LICENSE)；随附组件的[第三方通知](https://github.com/QuanhuZeYu/Qz-UILib-Platform/blob/5.0.0-beta6/THIRD-PARTY-NOTICES.md) 保留原有许可。
+自有代码采用 [MIT](LICENSE)。随附组件的[第三方通知](https://github.com/QuanhuZeYu/Qz-UILib-Platform/blob/5.0.0-beta7/THIRD-PARTY-NOTICES.md) 保留原有许可。
