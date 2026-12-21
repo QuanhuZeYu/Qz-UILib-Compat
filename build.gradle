@@ -41,14 +41,15 @@ configurations {
     rfbApi
 }
 configurations.configureEach { transitive = false }
+ext.unimixinsVersion = '0.3.1'
 dependencies {
     hostInterface "$hostGroup:minecraft-host:$hostVersion:development-java8"
     coreInterface "$coreGroup:core:$coreVersion:development-java8"
     ['gl-renderer','font-adapter','lwjgl2-adapter','lwjgl3-adapter'].each { platformInterface "$platformGroup:$it:$platformVersion:java8" }
     lwjgl3Binding "$platformGroup:lwjgl3-adapter:$platformVersion:java8"
     compileOnly 'net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10:universal'
-    compileOnly 'org.spongepowered:mixin:0.8.5'
-    compileOnly 'io.github.llamalad7:mixinextras-common:0.5.0'
+    // 用宿主实际提供的 Mixin 与 MixinExtras 接口，RFB 仍独立使用标准 ASM。
+    compileOnly "io.github.legacymoddingmc:unimixins:${unimixinsVersion}@jar"
     rfbApi 'com.github.GTNewHorizons:lwjgl3ify:3.0.20:forgePatches'
     compileOnly 'org.ow2.asm:asm-tree:9.9'
     compileOnly 'org.ow2.asm:asm:9.9'

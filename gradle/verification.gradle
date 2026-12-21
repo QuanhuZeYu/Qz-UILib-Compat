@@ -56,7 +56,6 @@ def updatedVersions = sharedVersions + '2.9.3'
 def ae1104 = ae2('1104', updatedVersions)
 def release291 = [angelica: angelica('2.2.46', sharedVersions), ae: ae1104]
 def release293 = [angelica: angelica('2.2.53', ['2.9.3']), ae: ae1104]
-def unimixinsVersion = '0.3.1'
 registerMod('unimixinsAbi', "io.github.legacymoddingmc:unimixins:${unimixinsVersion}",
     "+unimixins-all-1.7.10-${unimixinsVersion}.jar", rcVersions + ['2.9.0'] + updatedVersions)
 def lwjgl310 = 'com.github.GTNewHorizons:lwjgl3ify:3.1.0'

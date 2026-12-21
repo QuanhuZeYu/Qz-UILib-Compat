@@ -2,14 +2,14 @@ package club.heiqi.uilib.compat.mixin;
 
 import java.util.List;
 import java.util.Set;
-import org.objectweb.asm.tree.ClassNode;
+import org.spongepowered.asm.lib.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import club.heiqi.uilib.compat.mc1710.AngelicaAbi;
 import club.heiqi.uilib.compat.mc1710.lwjgl3ify.sdl.SceneNativeInputSupport;
 
 /** 根据 class 资源选择 Mixin，目标类的加载归 Mixin 阶段。
- * UniMixins 将 ASM 包重映射至运行时 ABI；单一 ClassNode 签名保持重映射后的方法签名唯一。 */
+ * 早期 UniMixins 不重映射插件的 ASM 参数。直接使用其原生签名，避免新版重映射后出现重复方法。 */
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) {}
     public String getRefMapperConfig() { return null; }
