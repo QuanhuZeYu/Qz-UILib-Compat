@@ -81,6 +81,10 @@ public final class AngelicaMatrixStateProvider
         } catch (LinkageError mismatch) {
             throw new IllegalStateException("Angelica有效状态类无法加载，不能回退legacy矩阵", mismatch);
         }
+        if (club.heiqi.uilib.compat.mc1710.AngelicaAbi.IMMEDIATE.equals(
+                club.heiqi.uilib.compat.mc1710.AngelicaAbi.select(loader))) {
+            return new ImmediateMatrixStateProvider(glsm, loader, gl);
+        }
         return new AngelicaMatrixStateProvider(glsm, loader, gl);
     }
 
@@ -202,7 +206,7 @@ public final class AngelicaMatrixStateProvider
         return source == target || target == Object.class && !source.isPrimitive();
     }
 
-    private static MethodHandle bind(Method method, Class<?> result, Class<?>... parameters)
+    static MethodHandle bind(Method method, Class<?> result, Class<?>... parameters)
             throws ReflectiveOperationException {
         return exact(MethodHandles.publicLookup().unreflect(method), result, parameters);
     }

@@ -6,6 +6,9 @@ import club.heiqi.uilib.compat.mc1710.lwjgl3ify.sdl.SceneNativeInputSupport;
 public final class AngelicaAbi {
     private AngelicaAbi() {}
 
+    /** 早期字体只有实例批次，没有可供延期票据绑定的 segment。 */
+    public static final String IMMEDIATE = "immediate";
+
     /** 2.2.43 的 MR 宿主按职责拆出静态入口；只缓存 owner，当前 ctx 仍由官方入口按次取得。 */
     public static StateProfile states(Class<?> glsm) throws ReflectiveOperationException {
         return new StateProfile(glsm);
@@ -79,6 +82,15 @@ public final class AngelicaAbi {
             return method;
         }
     }
+    public static boolean staticDrawState(ClassLoader loader) {
+        try {
+            return SceneNativeInputSupport.member(loader, "com/gtnewhorizons/angelica/glsm/GLStateManager.class",
+                    true, "preDraw", "(I)V", 0x0009);
+        } catch (java.io.IOException failure) {
+            throw new IllegalStateException("无法读取 Angelica 绘制入口", failure);
+        }
+    }
+
     public static String select(ClassLoader loader) {
         String owner = "com/gtnewhorizons/angelica/client/font/BatchingFontRenderer";
         if (loader.getResource(owner + ".class") == null) return null;
@@ -86,6 +98,15 @@ public final class AngelicaAbi {
         try {
             if (SceneNativeInputSupport.member(loader, owner + ".class", true, "emitRangeThroughPipeline", args + "Z", 0x0008)) return "v2210";
             if (SceneNativeInputSupport.member(loader, owner + ".class", true, "emitRangeThroughPipeline", args + "V", 0x0008)) return "v2228";
+            String resource = owner + ".class";
+            if (!SceneNativeInputSupport.member(loader, resource, true, "sealBatchSegment", "()V", 0)
+                    && SceneNativeInputSupport.member(loader, resource, true, "beginBatch", "()V", 0x0001)
+                    && SceneNativeInputSupport.member(loader, resource, true, "endBatch", "()V", 0x0001)
+                    && SceneNativeInputSupport.member(loader, resource, true, "flushBatch", "()V", 0x0002)
+                    && SceneNativeInputSupport.member(loader, resource, true, "drawString",
+                            "(FFIZZLjava/lang/CharSequence;II)F", 0x0001)) {
+                return IMMEDIATE;
+            }
         } catch (java.io.IOException failure) { throw new IllegalStateException("无法读取Angelica ABI", failure); }
         throw new IllegalStateException("Angelica存在但pipeline helper ABI不受支持");
     }

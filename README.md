@@ -1,14 +1,14 @@
 # Qz-UILib Compat
 
-让 Forge 1.7.10 上的 UILib 与 GTNH 的渲染、输入和字体组件一起工作。**使用 GTNH 2.9.0 至 2.9.3 或通过 lwjgl3ify / RFB 运行 LWJGL3 时，请同时安装 UILib 和 Compat。** 其他 Minecraft 版本不使用此包。
+让 Forge 1.7.10 上的 UILib 与 GTNH 的渲染、输入和字体组件一起工作。**使用 GTNH 或通过 lwjgl3ify / RFB 运行 LWJGL3 时，请同时安装 UILib 和 Compat。** 其他 Minecraft 版本不使用此包。
 
 ## 选择配套版本
 
-当前源码用同一个 Compat JAR 适配 GTNH 2.9.0 至 2.9.3，保留 2.9.0 beta 3 和 RC 2 支持。正式下载按[GTNH 版本搭配表](https://github.com/QuanhuZeYu/Qz-GTNH#uilib-怎么搭配)选择，升级时按同一行配对。保留 UILib beta6 时请使用正式版 Compat beta4，当前源码默认构建的 LWJGL3 绑定需要新版渲染库。
+正式下载按[GTNH 版本搭配表](https://github.com/QuanhuZeYu/Qz-GTNH#uilib-怎么搭配)选择，升级时按同一行配对。保留 UILib beta6 时请使用正式版 Compat beta4，当前源码默认构建的 LWJGL3 绑定需要新版渲染库。
 
 | 使用场景 | UILib 完整包 | Compat |
 | --- | --- | --- |
-| GTNH 2.9.0 正式版，使用[建筑师](https://github.com/QuanhuZeYu/Qz-GTNH#建筑师) | [5.0.0-beta6 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta6/qz-uilib-minecraft-5.0.0-beta6-1.7.10.zip) | [下载 1.0.0-beta4 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta4/qz_uilib_compat-1.0.0-beta4.jar) |
+| GTNH 2.9.0 正式版，使用[建筑师 0.1.0-beta3](https://github.com/QuanhuZeYu/Qz-GTNH#建筑师) | [5.0.0-beta7 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta7/qz-uilib-minecraft-5.0.0-beta7-1.7.10.zip) | [下载 1.0.0-beta4 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta4/qz_uilib_compat-1.0.0-beta4.jar) |
 | GTNH 2.9.0 正式版，保留 UILib beta5 的旧组合 | [5.0.0-beta5 · Forge 1.7.10 ZIP](https://github.com/QuanhuZeYu/Qz-UILib/releases/download/5.0.0-beta5/qz-uilib-minecraft-5.0.0-beta5-1.7.10.zip) | [下载 1.0.0-beta3 JAR](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/download/1.0.0-beta3/qz_uilib_compat-1.0.0-beta3.jar) |
 
 若日志提示 `Quad.colorChannel` 缺失，请一并替换 ZIP 中同名的 Core 和字体适配库。
@@ -17,12 +17,14 @@
 
 1. 关闭游戏，移出旧版 UILib 组件和旧的 `qz_uilib_compat`。
 2. 将同一版 UILib ZIP 内的所有 JAR 和配套的 Compat JAR 放进实例的 `mods`。
-3. 确认已安装 [UniMixins 0.3.1](https://github.com/LegacyModdingMC/UniMixins/releases/tag/0.3.1) 的 `+unimixins-all-1.7.10-0.3.1.jar`，只需一份。
+3. 保留整合包自带的 UniMixins，只需一份。GTNH 2.9.0 的配套版本为 [0.3.1](https://github.com/LegacyModdingMC/UniMixins/releases/tag/0.3.1)。
 
 ## 适配内容
 
+开发版用同一个 Compat JAR 适配 GTNH 2.7.0 beta 4、2.8.0 至 2.8.4、2.9.0 的 beta 和 RC，以及 2.9.0 至 2.9.3。请一起使用配套的 UILib。
+
 - **Angelica / Iris**：处理字体绘制顺序与显示列表回放。
-- **lwjgl3ify / RFB**：接入 LWJGL3 和增强输入。
+- **lwjgl3ify / RFB**：有 SDL 事件循环时启用增强输入，早期 GLFW 版本保留游戏的键鼠和文本输入。
 - **AE2**：更新监控面板字体与缓存。
 - **GTNH**：将私用字符映射为 Unicode，交给 UILib 绘制。映射默认开启；修改 `config/qz_uilib_compat.yaml` 中的 `gtnh.mapPrivateCharacters` 后按 F3+T 或重启生效。
 

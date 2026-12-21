@@ -46,6 +46,13 @@ public final class AngelicaItemPort extends ItemStateScope.Port {
     @Override public int clientDepth() {
 
             try {
+                ClassLoader loader = abi.glStateManager.getClassLoader();
+                if (loader.getResource("com/gtnewhorizons/angelica/glsm/GLContextState.class") == null) {
+                    // 最早的模拟固定管线由 GLSM 持有唯一的 client attrib 栈。
+                    java.lang.reflect.Field depth = abi.glStateManager.getDeclaredField("clientAttribStackPointer");
+                    depth.setAccessible(true);
+                    return depth.getInt(null);
+                }
                 Method ctx = abi.glStateManager.getDeclaredMethod("ctx");
                 ctx.setAccessible(true);
                 Object context = ctx.invoke(null);
@@ -81,7 +88,7 @@ public final class AngelicaItemPort extends ItemStateScope.Port {
     public static final class Captured {
         final Object state;
         final int block, entity, item;
-        final Method setBlock, setEntity;
+        final Method setBlock, setEntity, setItem;
 
         Captured(Class<?> type) throws ReflectiveOperationException {
             state = type.getField("INSTANCE").get(null);
@@ -91,7 +98,19 @@ public final class AngelicaItemPort extends ItemStateScope.Port {
             entity = ((Number) type.getMethod("getCurrentRenderedEntity").invoke(state)).intValue();
             item = ((Number) type.getMethod("getCurrentRenderedItem").invoke(state)).intValue();
             setBlock = type.getMethod("setCurrentBlockEntity", int.class);
-            setEntity = type.getMethod("setCurrentEntityAndItem", int.class, int.class);
+            Method combined;
+            try {
+                combined = type.getMethod("setCurrentEntityAndItem", int.class, int.class);
+            } catch (NoSuchMethodException separate) {
+                combined = null;
+            }
+            if (combined != null) {
+                setEntity = combined;
+                setItem = null;
+            } else {
+                setEntity = type.getMethod("setCurrentEntity", int.class);
+                setItem = type.getMethod("setCurrentRenderedItem", int.class);
+            }
         }
 
         public static Captured read(ClassLoader loader) {
@@ -110,7 +129,12 @@ public final class AngelicaItemPort extends ItemStateScope.Port {
 
         public void restore() {
             try {
-                setEntity.invoke(state, entity, item);
+                if (setItem == null) {
+                    setEntity.invoke(state, entity, item);
+                } else {
+                    setEntity.invoke(state, entity);
+                    setItem.invoke(state, item);
+                }
                 setBlock.invoke(state, block);
             } catch (ReflectiveOperationException error) {
                 throw new IllegalStateException("无法归还Iris物品上下文", error);

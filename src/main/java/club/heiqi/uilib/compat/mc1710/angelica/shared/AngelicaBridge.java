@@ -33,23 +33,15 @@ public final class AngelicaBridge implements OptionalFontHostBridge {
     private final IdentityHashMap<Object, Boolean> replayed =
             new IdentityHashMap<Object, Boolean>();
 
+    /** 早期逻辑列表已有完整的录制和租约协议，普通字体提交仍是即时模式。 */
+    public static AngelicaBridge immediate(ClassLoader loader, ReplaySink sink, int capacity) {
+        return new AngelicaBridge(null, loader, null, sink, capacity);
+    }
+
     public AngelicaBridge(Class<?> font, ClassLoader loader, GlApi gl, ReplaySink sink, int capacity) {
         this.sink = sink;
-        snapshots = new HostProgramSnapshot.Capture(loader, gl);
         queue = new FontHostOrderQueue(capacity);
         try {
-            replayBoundary = new ExternalReplayBoundary(DrawState.bind(loader));
-            font.getMethod("uilibFontOrderHooksInstalled");
-            seal = declared(font, "sealBatchSegment");
-            defer = declared(font, "shouldDeferNow");
-            arena = field(font, "arenaOwner");
-            depth = field(font, "batchDepth");
-            segments = field(font, "batchSegments");
-            deferred = field(font, "deferredSegments");
-            Class<?> segment = Class.forName(font.getName() + "$TextSegment", false, loader);
-            segmentOwner = field(segment, "owner");
-            from = field(segment, "cmdStart");
-            to = field(segment, "cmdEnd");
             Class<?> lists =
                     Class.forName(
                             "com.gtnewhorizons.angelica.glsm.DisplayListManager", false, loader);
@@ -68,6 +60,26 @@ public final class AngelicaBridge implements OptionalFontHostBridge {
             record = lists.getMethod("recordComplexCommand", commandType);
             pause = lists.getMethod("pauseRecording");
             resume = lists.getMethod("resumeRecording", recorder);
+            if (font == null) {
+                snapshots = null;
+                replayBoundary = null;
+                seal = defer = null;
+                arena = depth = segments = deferred = segmentOwner = from = to = null;
+                return;
+            }
+            snapshots = new HostProgramSnapshot.Capture(loader, gl);
+            replayBoundary = new ExternalReplayBoundary(DrawState.bind(loader));
+            font.getMethod("uilibFontOrderHooksInstalled");
+            seal = declared(font, "sealBatchSegment");
+            defer = declared(font, "shouldDeferNow");
+            arena = field(font, "arenaOwner");
+            depth = field(font, "batchDepth");
+            segments = field(font, "batchSegments");
+            deferred = field(font, "deferredSegments");
+            Class<?> segment = Class.forName(font.getName() + "$TextSegment", false, loader);
+            segmentOwner = field(segment, "owner");
+            from = field(segment, "cmdStart");
+            to = field(segment, "cmdEnd");
             // 构造时校验辅助方法的精确 descriptor，使 ABI 失配在启用延期路径前暴露。
             Class<?> cmds =
                     java.lang.reflect.Array.newInstance(
@@ -146,6 +158,10 @@ public final class AngelicaBridge implements OptionalFontHostBridge {
                 if (mode == 0x1301) logical.execute();
                 return;
             }
+            if (replayBoundary == null) {
+                sink.draw(plan, context);
+                return;
+            }
             Object owner = read(arena, null);
             if (!primed) {
                 for (Object segment : (List<?>) read(deferred, null))
@@ -203,6 +219,10 @@ public final class AngelicaBridge implements OptionalFontHostBridge {
         clearFontTail();
         Object recorder = invoke(pause, null);
         try {
+            if (replayBoundary == null) {
+                sink.draw(plan, sink.capture());
+                return;
+            }
             replayBoundary.run(() -> {
                 FontRenderContext context = sink.capture();
                 sink.draw(plan, context);

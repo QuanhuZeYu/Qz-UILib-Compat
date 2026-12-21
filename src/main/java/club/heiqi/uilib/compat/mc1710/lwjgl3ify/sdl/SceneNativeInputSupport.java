@@ -10,6 +10,7 @@ public final class SceneNativeInputSupport {
 
     static boolean resourcesPresent(ClassLoader loader) {
         return loader.getResource("org/lwjglx/opengl/Display.class") != null
+                && loader.getResource("org/lwjglx/Lwjgl3ifyEventLoop.class") != null
                 && loader.getResource("me/eigenraven/lwjgl3ify/api/InputEvents.class") != null
                 && loader.getResource("org/lwjgl/sdl/SDL_Event.class") != null
                 && loader.getResource("com/gtnewhorizons/retrofuturabootstrap/api/RfbPlugin.class") != null;

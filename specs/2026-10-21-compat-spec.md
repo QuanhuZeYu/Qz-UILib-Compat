@@ -12,15 +12,25 @@ Compat 随包的 LWJGL3 绑定与宿主的 gl-renderer 必须配套。当前开�
 
 UILib scene、信号、PaintPlan、字体、资源与 GPU backend 继续拥有呈现权威。兼容层仅提供有效宿主状态、外部 program/vertex ABI、原生事件事实及提交屏障，不复制渲染体系、不删除功能。中性 SPI 缺席时使用原版即时路径；已检测到的外部 ABI 不匹配须明确诊断。
 
-Angelica 2.2.10 的 pipeline helper 返回 boolean、ctx 包可见；2.2.28 返回 void、ctx public，分别选择精确 Mixin。显示列表捕获逻辑 PaintPlan 与其源租约，回放时读取当前有效矩阵并申请当前字形资源；COMPILE_AND_EXECUTE 同时执行一次。暂停只有取得非 null recorder 才拥有恢复权，finally 归还该 recorder；普通回放不得 resume(null)。
+Angelica 按字体与绘制入口分别选择适配。旧实例批次沿宿主即时绘制，读取 GLSM 的矩阵、当前颜色、法线和光照贴图。缺少可重绑 pass 的旧 Iris 由 UILib 绘制字体并恢复原程序。具有 segment 的字体按 pipeline helper 返回值选择精确 Mixin。2.2.19 已返回 void，仍使用静态 draw、VAO 和亮度，后续宿主从当前 GLContextState 读取。
 
-AE2 monitor 的显示列表随字体替代开关及既有 FontTextService 排版代际（同来源候选变更也换代）变化重新生成，防止旧原版字符和 UILib 逻辑命令混存。有 Angelica 时保留逻辑列表；无 Angelica 且替换开启时，仅跳过 glNewList/glEndList 并逐帧执行原 AE2 绘制体，避免把 VAO、uniform 和未来字形录入原生列表；关闭后重建原生列表。不固化 GPU 句柄或镜头矩阵。保持存储、转换、吞吐监控原有业务、数量更新与六向放置。对应缺陷：QuanhuZeYu/Qz-UILib#69。
+宿主提供逻辑显示列表时，录制 PaintPlan 与其源租约，回放时读取当前有效矩阵并申请当前字形资源。COMPILE_AND_EXECUTE 同时执行一次。暂停只有取得非 null recorder 才拥有恢复权，finally 归还该 recorder。普通回放不得 resume(null)。
+
+AE2 monitor 的显示列表随字体替代开关及既有 FontTextService 排版代际变化重新生成。提供 DisplayListManager 的 Angelica 保留逻辑列表。仅有原生列表且字体替换开启时，跳过 glNewList/glEndList，逐帧执行原 AE2 绘制体，关闭后重建原生列表。保持存储、转换、吞吐监控的数量更新与六向放置，不固化 GPU 句柄或镜头矩阵。对应缺陷见 QuanhuZeYu/Qz-UILib#69。
 
 GTNH 私用显示字符沿宿主中性 `textMapping()` 快照和共同格式解析映射到 Unicode 字符，统一完成测量、裁剪、换行与绘制；不修改业务原文，Compat 不添加字体资源、候选或字体引擎。映射完整覆盖 U+E000—U+E020 的三十三项：原二十项保持 GregTech `CustomGlyphs`（629e4105）通过 GTNHLib `GlyphReplacements`（d6dbd833）实际登记的对应关系，其中 ALEPH 对应 U+05D0；其余十三项采用 issue #53 中用户从对比图选定的相似显示替代。GALAXY 的 U+058D 仅为形似替代；问号使用 U+FE56，不宣称等价下标，不额外缩小或下移；硫黄使用普通炼金硫黄 U+1F70D。范围外字符保持原值。所需字形继续由 Core 的公开随包字体候选及同一 FT/HB 管线提供，不依赖系统字体补齐。
 
 独立配置 `config/qz_uilib_compat.yaml` 使用 Core YAML 配置合同，仅声明布尔项 `gtnh.mapPrivateCharacters`，默认 true，首次启动生成。配置在 preInit 读取；编辑后 F3T 或重启生效。F3T 复用宿主既有资源 owner 通知 `resourcesReloaded()`，在捕获新字体代之前重新读取并发布稳定 ON/OFF 映射实例，后续字体发布沿既有代际使 AE2 等布局缓存失效。不新增页面、监听线程或文件轮询；热路径仅取快照。配置错误明确上抛、不覆盖文件或发布默认值；上次成功快照在错误时保持不变。共同加载入口无 Minecraft 客户端类依赖。
 
 ## 验证与安装
+
+以下旧版组合共用同一份生产 JAR，验收需进入完整游戏。lwjgl3ify 2 由游戏输入队列递交按键、字符和指针，lwjgl3ify 3 采用 SDL 事件循环。
+
+| GTNH | Angelica | 字体和物品状态 |
+| --- | --- | --- |
+| 2.7.0 beta 4、2.8.0 至 2.8.4 | 1.0.0 beta 20、57、62、66b | 即时字体，驱动固定管线 |
+| 2.9.0 beta 1、beta 2 | 2.1.32、2.1.50 | 即时字体和逻辑列表，静态模拟管线 |
+| 2.9.0 RC 1 | 2.2.19 | 延期字体和逻辑列表，静态绘制入口 |
 
 完整 build 检查 Java8 输出、产物边界、可选组件缺席路径、实际发行 Jar 的 descriptor、UniMixins 选择与显示列表暂停所有权。每组均验证同一个 Compat 构建。
 

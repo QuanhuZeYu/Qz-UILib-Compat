@@ -11,7 +11,12 @@ public interface DrawState {
     void refreshUniforms(int program) throws ReflectiveOperationException;
     int vertexFlags() throws ReflectiveOperationException;
     static DrawState bind(ClassLoader loader) throws ReflectiveOperationException {
-        if ("v2210".equals(AngelicaAbi.select(loader))) return new club.heiqi.uilib.compat.mc1710.angelica.v2210.DrawState2210(loader);
+        String abi = AngelicaAbi.select(loader);
+        if (abi == null || AngelicaAbi.IMMEDIATE.equals(abi)) {
+            throw new IllegalStateException("Angelica 不提供延期字体绘制入口");
+        }
+        // 2.2.19 已改用 void 字体 helper，draw、VAO 和亮度仍是静态入口。
+        if (AngelicaAbi.staticDrawState(loader)) return new club.heiqi.uilib.compat.mc1710.angelica.v2210.DrawState2210(loader);
         return new club.heiqi.uilib.compat.mc1710.angelica.v2228.DrawState2228(loader);
     }
 }

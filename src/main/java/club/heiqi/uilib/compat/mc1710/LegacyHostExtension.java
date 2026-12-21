@@ -22,7 +22,11 @@ public final class LegacyHostExtension implements MinecraftHostExtension {
     public OptionalFontHostBridge fontBridge(ClassLoader loader, GlApi gl,
             OptionalFontHostBridge.ReplaySink sink, int capacity) {
         if (!present(loader, "com.gtnewhorizons.angelica.client.font.BatchingFontRenderer")) return null;
-        AngelicaAbi.select(loader);
+        if (AngelicaAbi.IMMEDIATE.equals(AngelicaAbi.select(loader))) {
+            // 早期 native list 由 AE2 接点负责绕开录制。已有逻辑列表的宿主仍持有 plan 和源租约。
+            if (!present(loader, "com.gtnewhorizons.angelica.glsm.DisplayListManager")) return null;
+            return AngelicaBridge.immediate(loader, sink, capacity);
+        }
         try { return new AngelicaBridge(Class.forName("com.gtnewhorizons.angelica.client.font.BatchingFontRenderer", false, loader), loader, gl, sink, capacity); }
         catch (ClassNotFoundException error) { throw new IllegalStateException(error); }
     }
@@ -31,10 +35,16 @@ public final class LegacyHostExtension implements MinecraftHostExtension {
         return AngelicaMatrixStateProvider.optional(loader, gl);
     }
     public GlProgramProvider programs(ClassLoader loader, GlApi gl) {
-        return present(loader, "net.coderbot.iris.Iris") ? new IrisProgramProvider(loader, gl) : null;
+        if (!present(loader, "net.coderbot.iris.Iris")) return null;
+        // 旧管线不能重绑当前 pass，沿 UILib 的独立字体程序绘制并恢复原程序。
+        if (AngelicaAbi.IMMEDIATE.equals(AngelicaAbi.select(loader))) return null;
+        return new IrisProgramProvider(loader, gl);
     }
     public ItemStateScope.Port itemPort(ClassLoader loader) {
-        return present(loader, "com.gtnewhorizons.angelica.glsm.GLStateManager") ? new AngelicaItemPort(loader) : null;
+        if (!present(loader, "com.gtnewhorizons.angelica.glsm.GLStateManager")) return null;
+        // 原生固定管线的 attrib 与客户端栈直接归驱动管理，不能把同一栈当成另一套模拟状态。
+        if (!present(loader, "com.gtnewhorizons.angelica.glsm.ffp.ShaderManager")) return null;
+        return new AngelicaItemPort(loader);
     }
     public Runnable captureItemContext(ClassLoader loader) {
         AngelicaItemPort.Captured captured = AngelicaItemPort.Captured.read(loader);
