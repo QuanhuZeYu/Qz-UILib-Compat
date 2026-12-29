@@ -8,9 +8,27 @@ import club.heiqi.uilib.host.client.image.ItemStateScope;
 import club.heiqi.uilib.ui.host.minecraft.SceneNativeTextInput;
 import club.heiqi.uilib.compat.mc1710.angelica.shared.*;
 import club.heiqi.uilib.compat.mc1710.lwjgl3ify.sdl.Lwjgl3ifyTextInput;
+import cpw.mods.fml.common.FMLLog;
+import java.io.IOException;
 
 /** 按目标资源选择可选端口，所需 ABI 在各绑定边界校验；目标缺席时返回空端口，由宿主使用基础路径。 */
 public final class LegacyHostExtension implements MinecraftHostExtension {
+    @Override
+    public GlApi lwjgl3Binding(ClassLoader loader) {
+        try {
+            Object backend = AngelicaAbi.sdlGpuBackend(loader);
+            if (backend == null) {
+                return null;
+            }
+            boolean ordered = AngelicaAbi.orderedBufferWrites(loader);
+            FMLLog.info("[Qz-UILib-Compat] Angelica SDL GPU 顶点上传采用%s",
+                    ordered ? "驱动有序写入" : "逐批独立存储");
+            return new SdlGpuGlApi(loader, backend, ordered);
+        } catch (IOException | ReflectiveOperationException failure) {
+            throw new IllegalStateException("无法确认 Angelica 渲染后端", failure);
+        }
+    }
+
     public java.util.function.IntUnaryOperator textMapping() {
         return club.heiqi.uilib.compat.mc1710.gtnh.GtnhCharacterMapping.snapshot();
     }
@@ -32,6 +50,9 @@ public final class LegacyHostExtension implements MinecraftHostExtension {
     }
     public LwjglFontContextCapture.MatrixStateProvider matrices(ClassLoader loader, GlApi gl) {
         if (!present(loader, "com.gtnewhorizons.angelica.glsm.GLStateManager")) return null;
+        if (gl instanceof SdlGpuGlApi) {
+            return ((SdlGpuGlApi) gl).matrices();
+        }
         return AngelicaMatrixStateProvider.optional(loader, gl);
     }
     public GlProgramProvider programs(ClassLoader loader, GlApi gl) {

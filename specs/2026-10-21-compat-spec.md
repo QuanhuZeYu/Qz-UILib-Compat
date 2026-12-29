@@ -14,6 +14,8 @@ UILib scene、信号、PaintPlan、字体、资源与 GPU backend 继续拥有�
 
 Angelica 按字体与绘制入口分别选择适配。旧实例批次沿宿主即时绘制，读取 GLSM 的矩阵、当前颜色、法线和光照贴图。缺少可重绑 pass 的旧 Iris 由 UILib 绘制字体并恢复原程序。具有 segment 的字体按 pipeline helper 返回值选择精确 Mixin。2.2.19 已返回 void，仍使用静态 draw、VAO 和亮度，后续宿主从当前 GLContextState 读取。
 
+Angelica 实际选中 SDL GPU 时，回放前通过 GLSM 读取当前颜色写入掩码、背面模板和多边形偏移，结束后恢复进入态。宿主缺少同帧写入保护时，每批顶点使用独立存储。OpenGL 沿用标准绑定，字体替换和私用字符映射仍由用户配置决定。
+
 宿主提供逻辑显示列表时，录制 PaintPlan 与其源租约，回放时读取当前有效矩阵并申请当前字形资源。COMPILE_AND_EXECUTE 同时执行一次。暂停只有取得非 null recorder 才拥有恢复权，finally 归还该 recorder。普通回放不得 resume(null)。
 
 AE2 monitor 的显示列表随字体替代开关及既有 FontTextService 排版代际变化重新生成。提供 DisplayListManager 的 Angelica 保留逻辑列表。仅有原生列表且字体替换开启时，跳过 glNewList/glEndList，逐帧执行原 AE2 绘制体，关闭后重建原生列表。保持存储、转换、吞吐监控的数量更新与六向放置，不固化 GPU 句柄或镜头矩阵。对应缺陷见 QuanhuZeYu/Qz-UILib#69。

@@ -93,7 +93,7 @@ public final class GlFontIrisProducer implements GlVertexProducer {
             }
         staging.flip();
         long bytes = staging.remaining();
-        gl.glBufferSubData(GL_ARRAY_BUFFER, 0, staging);
+        GlVertexProducer.uploadBatch(gl, staging);
         for (Draw draw : batch.draws()) {
             if (draw.state.material == GlQuadRenderer.SOLID)
                 throw new IllegalStateException("Iris SOLID必须由同预算atlas whiteview表示");

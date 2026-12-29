@@ -1,5 +1,6 @@
 package club.heiqi.uilib.compat.mc1710.angelica.shared;
 
+import club.heiqi.uilib.compat.mc1710.AngelicaAbi;
 import club.heiqi.uilib.host.client.font.compat.*;
 import club.heiqi.uilib.host.client.font.context.*;
 import club.heiqi.uilib.host.client.gl.*;
@@ -24,6 +25,7 @@ import club.heiqi.uilib.host.client.font.context.FontRenderContext.MatrixState;
 public final class AngelicaMatrixStateProvider
         implements LwjglFontContextCapture.MatrixStateProvider {
     private final GlApi gl;
+    private final SdlGpuState sdl;
     // 同一 provider 在所属 GL 线程同步查询；三种 view 共用有界 scratch，结果在下一次查询前复制。
     private final ByteBuffer queryBytes = ByteBuffer.allocateDirect(1024).order(ByteOrder.nativeOrder());
     private final FloatBuffer queryFloats = queryBytes.asFloatBuffer();
@@ -81,18 +83,19 @@ public final class AngelicaMatrixStateProvider
         } catch (LinkageError mismatch) {
             throw new IllegalStateException("Angelica有效状态类无法加载，不能回退legacy矩阵", mismatch);
         }
-        if (club.heiqi.uilib.compat.mc1710.AngelicaAbi.IMMEDIATE.equals(
-                club.heiqi.uilib.compat.mc1710.AngelicaAbi.select(loader))) {
+        if (AngelicaAbi.IMMEDIATE.equals(AngelicaAbi.select(loader))) {
             return new ImmediateMatrixStateProvider(glsm, loader, gl);
         }
-        return new AngelicaMatrixStateProvider(glsm, loader, gl);
+        return new AngelicaMatrixStateProvider(glsm, loader, gl, null);
     }
 
-    private AngelicaMatrixStateProvider(Class<?> glsm, ClassLoader loader, GlApi gl) {
+    final AngelicaAbi.StateProfile abi;
+
+    AngelicaMatrixStateProvider(Class<?> glsm, ClassLoader loader, GlApi gl, SdlGpuState sdl) {
         this.gl = java.util.Objects.requireNonNull(gl, "gl");
+        this.sdl = sdl;
         try {
-            club.heiqi.uilib.compat.mc1710.AngelicaAbi.StateProfile abi =
-                    club.heiqi.uilib.compat.mc1710.AngelicaAbi.states(glsm);
+            abi = AngelicaAbi.states(glsm);
             getFloat = bind(abi.queries.getMethod("glGetFloat", int.class, FloatBuffer.class),
                     void.class, int.class, FloatBuffer.class);
             getInteger = bind(abi.queries.getMethod("glGetInteger", int.class), int.class, int.class);
@@ -220,7 +223,7 @@ public final class AngelicaMatrixStateProvider
         return exact(MethodHandles.publicLookup().unreflectGetter(field), result, parameters);
     }
 
-    private static Throwable checkedFailure(Throwable error) {
+    static Throwable checkedFailure(Throwable error) {
         // RuntimeException 与 Error 原样传播；checked 失败由所属查询补充边界诊断。
         if (error instanceof RuntimeException) throw (RuntimeException) error;
         if (error instanceof Error) throw (Error) error;
@@ -308,8 +311,13 @@ public final class AngelicaMatrixStateProvider
 
     @Override
     public int[] integers(int name, int count) {
+        checkCount(count, queryIntegers.capacity());
+        if (name == GlTokens.GL_SCISSOR_BOX && sdl != null && sdl.needsScissorQuery()) {
+            int[] box = new int[count];
+            sdl.scissor(box);
+            return box;
+        }
         try {
-            checkCount(count, queryIntegers.capacity());
             queryIntegers.clear();
             queryIntegers.limit(Math.max(16, count));
             IntBuffer out = queryIntegers;
@@ -367,7 +375,7 @@ public final class AngelicaMatrixStateProvider
     public FontRenderContext.RasterState rasterState() {
         // front stencil/colorMask/depthRange/viewport/cull 走 GLSM query 缓存；back stencil/offset
         // 在 caching 开启时读公开 state getter，关闭时走 GLSM query。
-        // scissor box 由宿主 setter 直写 driver，query 使用对应 fallback；Iris 锁定的 blend 取有效快照。
+        // 早期 SDL GPU 的裁剪框由当前上下文提供，Iris 锁定的 blend 取有效快照。
         try {
             Object blend = (Object) effectiveBlend.invokeExact((Object) blendConstructor.invokeExact());
             int[] values = new int[6];

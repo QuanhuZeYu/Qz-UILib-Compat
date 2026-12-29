@@ -1,13 +1,37 @@
 package club.heiqi.uilib.compat.mc1710;
 
 import club.heiqi.uilib.compat.mc1710.lwjgl3ify.sdl.SceneNativeInputSupport;
+import java.io.IOException;
+import java.lang.reflect.Modifier;
 
-/** 从 class 资源的 helper descriptor 选择 ABI，目标类由 Mixin 阶段加载；结构失配时报告错误。 */
+/** 从 class 资源选择 Angelica ABI，Mixin 选择阶段不加载目标类。 */
 public final class AngelicaAbi {
     private AngelicaAbi() {}
 
     /** 早期字体只有实例批次，没有可供延期票据绑定的 segment。 */
     public static final String IMMEDIATE = "immediate";
+
+    /** 仅在客户端初始化时读取已选后端，SDL GPU 设备创建失败时 Angelica 可能回退 OpenGL。 */
+    static Object sdlGpuBackend(ClassLoader loader) throws ReflectiveOperationException {
+        String sdl = "com.gtnewhorizons.angelica.sdlgpu.SDLGPURenderBackend";
+        if (loader.getResource(sdl.replace('.', '/') + ".class") == null) {
+            return null;
+        }
+        Class<?> manager = Class.forName(
+                "com.gtnewhorizons.angelica.glsm.backend.BackendManager", false, loader);
+        Object backend = manager.getField("RENDER_BACKEND").get(null);
+        if (backend == null) {
+            throw new IllegalStateException("Angelica 尚未选定渲染后端");
+        }
+        return sdl.equals(backend.getClass().getName()) ? backend : null;
+    }
+
+    /** Angelica #2387 引入逐帧缓冲使用记录，后续覆写由驱动按绘制顺序排队。 */
+    static boolean orderedBufferWrites(ClassLoader loader) throws IOException {
+        return SceneNativeInputSupport.member(
+                loader, "com/gtnewhorizons/angelica/sdlgpu/frame/ContextState.class",
+                true, "clearBufferUses", "()V", Modifier.PUBLIC);
+    }
 
     /** 2.2.43 的 MR 宿主按职责拆出静态入口；只缓存 owner，当前 ctx 仍由官方入口按次取得。 */
     public static StateProfile states(Class<?> glsm) throws ReflectiveOperationException {
@@ -65,9 +89,19 @@ public final class AngelicaAbi {
                 case "glPushAttrib": case "glPopAttrib": case "glPushClientAttrib":
                 case "glPopClientAttrib": case "getAttribDepth": owner = attribStack; break;
                 case "glUseProgram": owner = programs; break;
-                case "glBindFramebuffer": owner = framebuffer; break;
+                case "glBindFramebuffer":
+                case "glClear":
+                    owner = framebuffer;
+                    break;
+                case "glClearColor":
+                    owner = blend;
+                    break;
                 case "glTexEnvi": owner = texEnvGen; break;
-                case "glAlphaFunc": owner = depthStencilAlpha; break;
+                case "glAlphaFunc":
+                case "glClearDepth":
+                case "glClearStencil":
+                    owner = depthStencilAlpha;
+                    break;
                 case "preDraw": owner = draws; break;
                 default: throw new NoSuchMethodException("未声明的Angelica状态操作: " + name);
             }
